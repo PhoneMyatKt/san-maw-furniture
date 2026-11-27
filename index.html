@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.5)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.6)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -686,7 +686,7 @@
     </div>
 </div>
 
-<!-- MODAL: Sale Modal -->
+<!-- MODAL: Sale Modal (Multi-Item Cart Supported) -->
 <div id="saleModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm hidden z-50 overflow-y-auto">
     <div class="min-h-full flex items-center justify-center p-3 md:p-6">
         <div class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 dark:border-slate-800 flex flex-col my-auto overflow-hidden">
@@ -701,23 +701,10 @@
             <div class="p-4 sm:p-6 space-y-4 text-xs md:text-sm">
                 <input type="hidden" id="editSaleIndex">
 
-                <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-2">
-                    <label class="block font-bold text-slate-800 dark:text-slate-200 flex items-center">
-                        <i class="fa-solid fa-boxes-stacked mr-1.5 text-amber-700 dark:text-amber-400"></i> ၁။ စတော့ထဲမှ ပစ္စည်းရွေးချယ်ရန်
-                    </label>
-                    <!-- 🔍 ပစ္စည်းရှာရန် Search Bar အသစ် -->
-                    <div class="relative">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                        <input type="text" id="saleModalSearchInput" oninput="filterSaleStockOptions()" placeholder="SKU သို့မဟုတ် အမည်ဖြင့် ရှာရန်..." class="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-amber-600 mb-2">
-                    </div>
-                    <select id="saleStockSelect" onchange="onSaleStockSelected()" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-3 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-medium text-slate-800 dark:text-slate-100">
-                        <option value="">-- စတော့ပစ္စည်း ရွေးပါ --</option>
-                    </select>
-                </div>
-
+                <!-- ၁။ ဝယ်ယူသူ အချက်အလက် -->
                 <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
                     <label class="block font-bold text-slate-800 dark:text-slate-200 flex items-center">
-                        <i class="fa-solid fa-user-tag mr-1.5 text-amber-700 dark:text-amber-400"></i> ၂။ ဝယ်ယူသူ အချက်အလက်
+                        <i class="fa-solid fa-user-tag mr-1.5 text-amber-700 dark:text-amber-400"></i> ၁။ ဝယ်ယူသူ အချက်အလက်
                     </label>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
@@ -735,10 +722,18 @@
                     </div>
                 </div>
 
+                <!-- ၂။ ပစ္စည်းများ ရွေးချယ်ထည့်သွင်းရန် -->
                 <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
                     <label class="block font-bold text-slate-800 dark:text-slate-200 flex items-center">
-                        <i class="fa-solid fa-tag mr-1.5 text-amber-700 dark:text-amber-400"></i> ၃။ ပစ္စည်းနှင့် ဈေးနှုန်း အသေးစိတ်
+                        <i class="fa-solid fa-boxes-stacked mr-1.5 text-amber-700 dark:text-amber-400"></i> ၂။ ပစ္စည်းများ ရွေးချယ်ထည့်သွင်းရန်
                     </label>
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="saleModalSearchInput" oninput="filterSaleStockOptions()" placeholder="SKU သို့မဟုတ် အမည်ဖြင့် ရှာရန်..." class="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-amber-600">
+                    </div>
+                    <select id="saleStockSelect" onchange="onSaleStockSelected()" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-medium text-slate-800 dark:text-slate-100">
+                        <option value="">-- စတော့ပစ္စည်း ရွေးပါ --</option>
+                    </select>
                     <div>
                         <span class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">ပစ္စည်းအမည် (Item Description)</span>
                         <input type="text" id="saleItemName" placeholder="ဥပမာ: ကျွန်းကုလားထိုင်" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100">
@@ -746,18 +741,40 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <span class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">အရေအတွက် (Qty)</span>
-                            <input type="number" id="saleQty" min="1" value="1" oninput="validateSaleQtyLimit(); calculateSaleRemaining();" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-bold text-amber-900 dark:text-amber-300">
+                            <input type="number" id="saleQty" min="1" value="1" oninput="validateSaleQtyLimit()" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-bold text-amber-900 dark:text-amber-300">
                         </div>
                         <div>
                             <span class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">ရောင်းဈေး (Unit Price Ks)</span>
-                            <input type="number" id="saleUnitPrice" min="0" placeholder="0" oninput="calculateSaleRemaining()" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-bold text-slate-900 dark:text-slate-100">
+                            <input type="number" id="saleUnitPrice" min="0" placeholder="0" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-bold text-slate-900 dark:text-slate-100">
+                        </div>
+                    </div>
+                    <button type="button" onclick="addItemToSaleCart()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-bold shadow transition flex items-center justify-center space-x-1.5">
+                        <i class="fa-solid fa-cart-plus"></i>
+                        <span>စာရင်းထဲ ထည့်မည် (Add Item)</span>
+                    </button>
+
+                    <!-- ရွေးချယ်ထားသော ပစ္စည်းစာရင်း (Cart Items) -->
+                    <div class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[11px] font-bold text-slate-700 dark:text-slate-300">ရွေးချယ်ထားသော ပစ္စည်းများ:</span>
+                            <span id="saleCartCountBadge" class="text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded-full">0 မျိုး</span>
+                        </div>
+                        <div id="saleCartItemsList" class="space-y-1.5 max-h-40 overflow-y-auto">
+                            <div class="text-center py-3 text-[11px] text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+                                ပစ္စည်း မထည့်ရသေးပါ။ အပေါ်မှ ရွေးချယ်ပြီး "စာရင်းထဲ ထည့်မည်" ကို နှိပ်ပါ။
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center bg-amber-50 dark:bg-amber-950/50 p-2.5 rounded-xl border border-amber-200 dark:border-amber-900">
+                            <span class="text-xs font-bold text-amber-900 dark:text-amber-200">စုစုပေါင်းကျသင့်ငွေ (Grand Total):</span>
+                            <span id="saleGrandTotalDisplay" class="text-sm font-extrabold text-amber-900 dark:text-amber-300">0 Ks</span>
                         </div>
                     </div>
                 </div>
 
+                <!-- ၃။ ငွေပေးချေမှုနှင့် ဝန်ဆောင်မှု စနစ် -->
                 <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
                     <label class="block font-bold text-slate-800 dark:text-slate-200 flex items-center">
-                        <i class="fa-solid fa-credit-card mr-1.5 text-amber-700 dark:text-amber-400"></i> ၄။ ငွေပေးချေမှုနှင့် ဝန်ဆောင်မှု စနစ်
+                        <i class="fa-solid fa-credit-card mr-1.5 text-amber-700 dark:text-amber-400"></i> ၃။ ငွေပေးချေမှုနှင့် ဝန်ဆောင်မှု စနစ်
                     </label>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
@@ -1378,7 +1395,6 @@
             showToast("အကောင့်မှ ထွက်လိုက်ပါပြီ။", "success");
             
             document.getElementById('startupRoleModal').classList.add('hidden');
-            document.getElementById('startupStaffPinModal').classList.add('hidden');
             document.getElementById('startupAdminPinModal').classList.add('hidden');
             document.getElementById('googleLoginModal').classList.remove('hidden');
             
@@ -1860,15 +1876,18 @@
         let totalRev = 0;
         let totalCogs = 0;
         filteredSales.forEach(s => {
-            let unitP = parseFloat(s.unitPrice) || 0;
-            let unitC = parseFloat(s.cogs) || 0;
-            if (s.stockIndex !== null && s.stockIndex !== undefined && db.stocks[s.stockIndex]) {
-                unitC = parseFloat(db.stocks[s.stockIndex].cogs) || 0;
-            }
-            let fullTotal = (s.qty || 0) * unitP;
+            let items = getNormalizedSaleItems(s);
+            let fullTotal = parseFloat(s.total) || items.reduce((sum, it) => sum + ((it.qty || 0) * (it.unitPrice || 0)), 0);
             let collectedRev = (s.remaining > 0) ? (parseFloat(s.deposit) || 0) : fullTotal;
             totalRev += collectedRev;
-            totalCogs += (s.qty || 0) * unitC;
+
+            items.forEach(it => {
+                let unitC = parseFloat(it.cogs) || 0;
+                if (it.stockIndex !== null && it.stockIndex !== undefined && db.stocks[it.stockIndex]) {
+                    unitC = parseFloat(db.stocks[it.stockIndex].cogs) || 0;
+                }
+                totalCogs += (it.qty || 0) * unitC;
+            });
         });
 
         // Preorders with deposit alone should not count towards Total Gross Profit until completed, and if completed, count fullPrice.
@@ -2083,11 +2102,21 @@
 
     function deleteStock(index) {
         let st = db.stocks[index];
-        if (currentRole === 'Admin') {
-            db.sales = db.sales.filter(s => s.stockIndex !== index);
+       if (currentRole === 'Admin') {
+            db.sales = db.sales.filter(s => {
+                let items = getNormalizedSaleItems(s);
+                return !items.some(it => it.stockIndex === index);
+            });
             db.sales.forEach(s => {
                 if (s.stockIndex !== null && s.stockIndex !== undefined && s.stockIndex > index) {
                     s.stockIndex -= 1;
+                }
+                if (Array.isArray(s.items)) {
+                    s.items.forEach(it => {
+                        if (it.stockIndex !== null && it.stockIndex !== undefined && it.stockIndex > index) {
+                            it.stockIndex -= 1;
+                        }
+                    });
                 }
             });
 
@@ -2095,6 +2124,7 @@
             saveData();
             renderAll();
             showToast("ပစ္စည်းစာရင်းနှင့် ဆက်စပ်အရောင်းမှတ်တမ်းများ ဖယ်ရှားပြီးပါပြီ။", "success");
+        }
         } else {
             if (db.approvals.some(a => a.type === 'stock' && (a.targetId === st.sku || a.custName === st.name))) {
                 showToast("Admin ဖျက်ရန် ခွင့်ပြုချက် တောင်းဆိုထားပြီး ဖြစ်ပါသည်။", "error");
@@ -2212,6 +2242,22 @@
 
     function openSaleModal(index = null) {
         // Search Input ရှိပါက အစက ရှင်းလင်းပေးရန်
+        let currentSaleItems = [];
+
+    function getNormalizedSaleItems(s) {
+        if (Array.isArray(s.items) && s.items.length > 0) {
+            return s.items;
+        }
+        return [{
+            stockIndex: s.stockIndex !== undefined ? s.stockIndex : null,
+            itemName: s.itemName || '',
+            qty: parseInt(s.qty) || 1,
+            unitPrice: parseFloat(s.unitPrice) || 0,
+            cogs: parseFloat(s.cogs) || 0
+        }];
+    }
+
+    function openSaleModal(index = null) {
         const searchInput = document.getElementById('saleModalSearchInput');
         if (searchInput) searchInput.value = '';
 
@@ -2224,83 +2270,183 @@
             select.innerHTML = html;
         }
 
+        document.getElementById('saleStockSelect').value = '';
+        document.getElementById('saleItemName').value = '';
+        document.getElementById('saleQty').value = '1';
+        document.getElementById('saleUnitPrice').value = '';
+
         if (index !== null && index !== undefined && index !== '') {
             let s = db.sales[index];
             document.getElementById('editSaleIndex').value = index;
-            document.getElementById('saleStockSelect').value = s.stockIndex !== null && s.stockIndex !== undefined ? s.stockIndex : '';
             document.getElementById('saleCustName').value = s.custName || '';
             document.getElementById('saleCustPhone').value = s.custPhone || '';
             document.getElementById('saleCustAddress').value = s.custAddress || '';
-            document.getElementById('saleItemName').value = s.itemName || '';
-            document.getElementById('saleQty').value = s.qty || 1;
-            document.getElementById('saleUnitPrice').value = s.unitPrice || 0;
             document.getElementById('salePaymentType').value = s.paymentType || 'Cash';
             document.getElementById('saleDeliveryType').value = s.deliveryType || 'Full Paid';
             document.getElementById('saleDeposit').value = s.deposit || 0;
             document.getElementById('saleDate').value = s.date || new Date().toISOString().split('T')[0];
             document.getElementById('saleModalTitle').innerText = 'အရောင်းစာရင်း ပြင်ဆင်ရန်';
+            currentSaleItems = JSON.parse(JSON.stringify(getNormalizedSaleItems(s)));
         } else {
             document.getElementById('editSaleIndex').value = '';
-            document.getElementById('saleStockSelect').value = '';
             document.getElementById('saleCustName').value = '';
             document.getElementById('saleCustPhone').value = '';
             document.getElementById('saleCustAddress').value = '';
-            document.getElementById('saleItemName').value = '';
-            document.getElementById('saleQty').value = '1';
-            document.getElementById('saleUnitPrice').value = '';
             document.getElementById('salePaymentType').value = 'Cash';
             document.getElementById('saleDeliveryType').value = 'Full Paid';
             document.getElementById('saleDeposit').value = '';
             document.getElementById('saleDate').value = new Date().toISOString().split('T')[0];
             document.getElementById('saleModalTitle').innerText = 'အရောင်းအသစ် သွင်းရန်';
+            currentSaleItems = [];
         }
 
+        renderSaleCart();
         onSaleDeliveryTypeChanged();
         document.getElementById('saleModal').classList.remove('hidden');
     }
 
-    // 🔍 Sale Modal ထဲတွင် စတော့ပစ္စည်းများကို Search ဖြင့် စစ်ထုတ်ရန် (Safe Version)
-   function filterSaleStockOptions() {
-        const keyword = document.getElementById('saleModalSearchInput').value.toLowerCase().trim();
-        const select = document.getElementById('saleStockSelect');
-        if (!select) return;
-
-        let html = `<option value="">-- စတော့ပစ္စည်း ရွေးပါ --</option>`;
-        
-        if (!db.stocks || db.stocks.length === 0) {
-            select.innerHTML = html;
-            return;
-        }
-
-        db.stocks.forEach((st, idx) => {
-            let name = String(st.name || '').toLowerCase();
-            let sku = String(st.sku || '').toLowerCase();
-            
-            // ရှာရမည့် စာသားနှင့် ကိုက်ညီမှု ရှိမရှိ စစ်ဆေးခြင်း (သို့မဟုတ် Keyword အလွတ်ဆိုလျှင် အားလုံးပြမည်)
-            let match = !keyword || name.includes(keyword) || sku.includes(keyword);
-            if (match) {
-                html += `<option value="${idx}">${st.name} (SKU: ${st.sku} | လက်ကျန်: ${st.qty} | ဈေး: ${Number(st.salePrice || 0).toLocaleString()} Ks)</option>`;
-            }
-        });
-        select.innerHTML = html;
-    }
     function onSaleStockSelected() {
         const select = document.getElementById('saleStockSelect');
         const idx = select.value;
-        
+
         if (idx !== '' && db.stocks[idx]) {
             let st = db.stocks[idx];
             document.getElementById('saleItemName').value = st.name || '';
             document.getElementById('saleUnitPrice').value = st.salePrice || 0;
             document.getElementById('saleQty').value = '1';
             validateSaleQtyLimit();
-            calculateSaleRemaining();
         } else {
             document.getElementById('saleItemName').value = '';
             document.getElementById('saleUnitPrice').value = '';
             document.getElementById('saleQty').value = '1';
-            calculateSaleRemaining();
         }
+    }
+
+    function getAvailableStockForSaleModal(sIdx) {
+        if (sIdx === null || sIdx === undefined || !db.stocks[sIdx]) return Infinity;
+        let available = parseInt(db.stocks[sIdx].qty) || 0;
+
+        let editIndex = document.getElementById('editSaleIndex').value;
+        if (editIndex !== '' && db.sales[editIndex]) {
+            let oldItems = getNormalizedSaleItems(db.sales[editIndex]);
+            oldItems.forEach(oi => {
+                if (oi.stockIndex === sIdx) available += (parseInt(oi.qty) || 0);
+            });
+        }
+
+        currentSaleItems.forEach(ci => {
+            if (ci.stockIndex === sIdx) available -= (parseInt(ci.qty) || 0);
+        });
+        return available;
+    }
+
+    function validateSaleQtyLimit() {
+        const stockSelect = document.getElementById('saleStockSelect');
+        const qtyInput = document.getElementById('saleQty');
+        if (!stockSelect || !qtyInput) return;
+
+        let sIdx = stockSelect.value;
+        if (sIdx !== '') {
+            let maxAllowed = getAvailableStockForSaleModal(parseInt(sIdx));
+            let enteredQty = parseInt(qtyInput.value) || 0;
+            if (enteredQty > maxAllowed) {
+                showToast(`စတော့လက်ကျန် (${maxAllowed} ခု) ထက် ကျော်လွန်၍ ထည့်၍ မရပါ။`, "error");
+                qtyInput.value = Math.max(0, maxAllowed);
+            }
+        }
+    }
+
+    function addItemToSaleCart() {
+        let stockIndex = document.getElementById('saleStockSelect').value;
+        let itemName = document.getElementById('saleItemName').value.trim();
+        let qty = parseInt(document.getElementById('saleQty').value) || 0;
+        let unitPrice = parseFloat(document.getElementById('saleUnitPrice').value) || 0;
+
+        if (!itemName || qty <= 0 || unitPrice <= 0) {
+            showToast("ပစ္စည်းအမည်၊ အရေအတွက်နှင့် ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ။", "error");
+            return;
+        }
+
+        let sIdx = stockIndex !== '' ? parseInt(stockIndex) : null;
+        if (sIdx !== null && db.stocks[sIdx]) {
+            let maxAllowed = getAvailableStockForSaleModal(sIdx);
+            if (qty > maxAllowed) {
+                showToast(`စတော့လက်ကျန် မလုံလောက်ပါ (ကျန်ရှိမှု: ${maxAllowed} ခု)။`, "error");
+                return;
+            }
+        }
+
+        let cogs = (sIdx !== null && db.stocks[sIdx]) ? (parseFloat(db.stocks[sIdx].cogs) || 0) : 0;
+
+        let existingIdx = currentSaleItems.findIndex(item => item.stockIndex === sIdx && item.itemName === itemName && item.unitPrice === unitPrice);
+        if (existingIdx !== -1) {
+            currentSaleItems[existingIdx].qty += qty;
+        } else {
+            currentSaleItems.push({
+                stockIndex: sIdx,
+                itemName,
+                qty,
+                unitPrice,
+                cogs
+            });
+        }
+
+        document.getElementById('saleStockSelect').value = '';
+        document.getElementById('saleModalSearchInput').value = '';
+        filterSaleStockOptions();
+        document.getElementById('saleItemName').value = '';
+        document.getElementById('saleQty').value = '1';
+        document.getElementById('saleUnitPrice').value = '';
+
+        renderSaleCart();
+    }
+
+    function removeSaleCartItem(idx) {
+        currentSaleItems.splice(idx, 1);
+        renderSaleCart();
+    }
+
+    function renderSaleCart() {
+        const listEl = document.getElementById('saleCartItemsList');
+        const badgeEl = document.getElementById('saleCartCountBadge');
+        const totalEl = document.getElementById('saleGrandTotalDisplay');
+        if (!listEl) return;
+
+        if (badgeEl) badgeEl.innerText = `${currentSaleItems.length} မျိုး`;
+
+        if (currentSaleItems.length === 0) {
+            listEl.innerHTML = `
+                <div class="text-center py-3 text-[11px] text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+                    ပစ္စည်း မထည့်ရသေးပါ။ အပေါ်မှ ရွေးချယ်ပြီး "စာရင်းထဲ ထည့်မည်" ကို နှိပ်ပါ။
+                </div>`;
+            if (totalEl) totalEl.innerText = '0 Ks';
+            calculateSaleRemaining();
+            return;
+        }
+
+        let grandTotal = 0;
+        let html = '';
+        currentSaleItems.forEach((item, idx) => {
+            let sub = item.qty * item.unitPrice;
+            grandTotal += sub;
+            html += `
+                <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+                    <div class="min-w-0 pr-2">
+                        <div class="font-bold text-slate-800 dark:text-slate-100 truncate">${idx + 1}. ${item.itemName}</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">${item.qty} x ${Number(item.unitPrice).toLocaleString()} Ks</div>
+                    </div>
+                    <div class="flex items-center space-x-2 shrink-0">
+                        <span class="font-bold text-amber-900 dark:text-amber-300 font-mono">${Number(sub).toLocaleString()} Ks</span>
+                        <button type="button" onclick="removeSaleCartItem(${idx})" class="w-6 h-6 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-600 flex items-center justify-center transition" title="ဖယ်ရှားမည်">
+                            <i class="fa-solid fa-xmark text-xs"></i>
+                        </button>
+                    </div>
+                </div>`;
+        });
+
+        listEl.innerHTML = html;
+        if (totalEl) totalEl.innerText = Number(grandTotal).toLocaleString() + ' Ks';
+        calculateSaleRemaining();
     }
 
     function onSaleDeliveryTypeChanged() {
@@ -2316,9 +2462,7 @@
     }
 
     function calculateSaleRemaining() {
-        let qty = parseInt(document.getElementById('saleQty').value) || 0;
-        let price = parseFloat(document.getElementById('saleUnitPrice').value) || 0;
-        let total = qty * price;
+        let total = currentSaleItems.reduce((sum, item) => sum + (item.qty * item.unitPrice), 0);
         let deposit = parseFloat(document.getElementById('saleDeposit').value) || 0;
         let remaining = Math.max(0, total - deposit);
 
@@ -2326,91 +2470,86 @@
         if (remDisplay) remDisplay.innerText = Number(remaining).toLocaleString() + ' Ks';
     }
 
-    function validateSaleQtyLimit() {
-        const stockSelect = document.getElementById('saleStockSelect');
-        const qtyInput = document.getElementById('saleQty');
-        if (!stockSelect || !qtyInput) return;
-
-        let sIdx = stockSelect.value;
-        if (sIdx !== '') {
-            let st = db.stocks[sIdx];
-            let enteredQty = parseInt(qtyInput.value) || 0;
-            if (st && enteredQty > st.qty) {
-                showToast(`စတော့လက်ကျန် (${st.qty} ခု) ထက် ကျော်လွန်၍ ရောင်းချ၍ မရပါ။`, "error");
-                qtyInput.value = st.qty;
-            }
-        }
-    }
-
     function saveSale() {
+        let pendingName = document.getElementById('saleItemName').value.trim();
+        let pendingQty = parseInt(document.getElementById('saleQty').value) || 0;
+        let pendingPrice = parseFloat(document.getElementById('saleUnitPrice').value) || 0;
+        if (pendingName && pendingQty > 0 && pendingPrice > 0) {
+            addItemToSaleCart();
+        }
+
+        if (currentSaleItems.length === 0) {
+            showToast("အနည်းဆုံး ပစ္စည်း (၁) မျိုး ထည့်သွင်းပါ။", "error");
+            return;
+        }
+
         let editIndex = document.getElementById('editSaleIndex').value;
-        let stockIndex = document.getElementById('saleStockSelect').value;
         let custName = document.getElementById('saleCustName').value.trim();
         let custPhone = document.getElementById('saleCustPhone').value.trim();
         let custAddress = document.getElementById('saleCustAddress').value.trim();
-        let itemName = document.getElementById('saleItemName').value.trim();
-        let qty = parseInt(document.getElementById('saleQty').value) || 0;
-        let unitPrice = parseFloat(document.getElementById('saleUnitPrice').value) || 0;
         let paymentType = document.getElementById('salePaymentType').value || 'Cash';
         let deliveryType = document.getElementById('saleDeliveryType').value || 'Full Paid';
         let deposit = parseFloat(document.getElementById('saleDeposit').value) || 0;
         let date = document.getElementById('saleDate').value || new Date().toISOString().split('T')[0];
 
-        if (!itemName || qty <= 0 || unitPrice <= 0) {
-            showToast("ပစ္စည်းအမည်၊ အရေအတွက်နှင့် ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ။", "error");
-            return;
+        let stockDelta = {};
+        if (editIndex !== '' && db.sales[editIndex]) {
+            getNormalizedSaleItems(db.sales[editIndex]).forEach(oi => {
+                if (oi.stockIndex !== null && oi.stockIndex !== undefined) {
+                    stockDelta[oi.stockIndex] = (stockDelta[oi.stockIndex] || 0) - (parseInt(oi.qty) || 0);
+                }
+            });
+        }
+        currentSaleItems.forEach(ni => {
+            if (ni.stockIndex !== null && ni.stockIndex !== undefined) {
+                stockDelta[ni.stockIndex] = (stockDelta[ni.stockIndex] || 0) + (parseInt(ni.qty) || 0);
+            }
+        });
+
+        for (let sIdxStr in stockDelta) {
+            let sIdx = parseInt(sIdxStr);
+            if (db.stocks[sIdx] && db.stocks[sIdx].qty < stockDelta[sIdx]) {
+                showToast(`${db.stocks[sIdx].name} အတွက် စတော့လက်ကျန် မလုံလောက်ပါ။`, "error");
+                return;
+            }
         }
 
-        let total = qty * unitPrice;
-        let remaining = (deliveryType === 'Deposit + COD' || deliveryType === 'Door to Door') ? Math.max(0, total - deposit) : 0;
-        let sIdx = stockIndex !== '' ? parseInt(stockIndex) : null;
-
-        if (sIdx !== null && db.stocks[sIdx]) {
-            let st = db.stocks[sIdx];
-            if (editIndex === '') {
-                if (st.qty < qty) {
-                    showToast("စတော့လက်ကျန် မလုံလောက်ပါ။", "error");
-                    return;
-                }
-                st.qty -= qty;
-            } else {
-                let oldSale = db.sales[editIndex];
-                if (oldSale.stockIndex === sIdx) {
-                    let diff = qty - oldSale.qty;
-                    if (st.qty < diff) {
-                        showToast("စတော့လက်ကျန် မလုံလောက်ပါ။", "error");
-                        return;
-                    }
-                    st.qty -= diff;
-                } else {
-                    if (oldSale.stockIndex !== null && oldSale.stockIndex !== undefined && db.stocks[oldSale.stockIndex]) {
-                        db.stocks[oldSale.stockIndex].qty += oldSale.qty;
-                    }
-                    if (st.qty < qty) {
-                        showToast("စတော့လက်ကျန် မလုံလောက်ပါ။", "error");
-                        return;
-                    }
-                    st.qty -= qty;
+        if (editIndex === '' || currentRole === 'Admin') {
+            for (let sIdxStr in stockDelta) {
+                let sIdx = parseInt(sIdxStr);
+                if (db.stocks[sIdx]) {
+                    db.stocks[sIdx].qty -= stockDelta[sIdx];
                 }
             }
         }
 
+        let totalQty = currentSaleItems.reduce((sum, i) => sum + i.qty, 0);
+        let total = currentSaleItems.reduce((sum, i) => sum + (i.qty * i.unitPrice), 0);
+        let totalCogs = currentSaleItems.reduce((sum, i) => {
+            let uCogs = (i.stockIndex !== null && db.stocks[i.stockIndex]) ? (parseFloat(db.stocks[i.stockIndex].cogs) || 0) : (i.cogs || 0);
+            return sum + (i.qty * uCogs);
+        }, 0);
+        let combinedItemName = currentSaleItems.map(i => `${i.itemName} (${i.qty})`).join(', ');
+        let remaining = (deliveryType === 'Deposit + COD' || deliveryType === 'Door to Door') ? Math.max(0, total - deposit) : 0;
+
         let saleObj = {
             id: editIndex === '' ? Date.now() : db.sales[editIndex].id,
-            stockIndex: sIdx,
+            stockIndex: currentSaleItems.length === 1 ? currentSaleItems[0].stockIndex : null,
+            items: currentSaleItems,
             custName,
             custPhone,
             custAddress,
-            itemName,
-            qty,
-            unitPrice,
+            itemName: combinedItemName,
+            qty: totalQty,
+            unitPrice: totalQty > 0 ? (total / totalQty) : 0,
             total,
+            totalCogs,
             paymentType,
             deliveryType,
             deposit,
             remaining,
             date,
-            cogs: sIdx !== null && db.stocks[sIdx] ? (db.stocks[sIdx].cogs || 0) : 0
+            cogs: totalQty > 0 ? (totalCogs / totalQty) : 0
         };
 
         if (editIndex === '') {
@@ -2433,7 +2572,7 @@
                     targetId: saleObj.id,
                     targetIndex: parseInt(editIndex),
                     custName: custName || 'Sale',
-                    detail: `အရောင်းပြင်ရန်: ${itemName} (${qty} ခု)`,
+                    detail: `အရောင်းပြင်ရန်: ${combinedItemName}`,
                     newData: saleObj,
                     actionType: 'Edit Sale'
                 });
@@ -2476,40 +2615,48 @@
         }
 
         if (filteredSales.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-400 text-xs">အရောင်းစာရင်း မရှိသေးပါ။</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-6 text-slate-400 text-xs">အရောင်းစာရင်း မရှိသေးပါ။</td></tr>`;
             return;
         }
 
         filteredSales.forEach((s) => {
             let realIdx = db.sales.indexOf(s);
-            let unitC = s.cogs || 0;
-            if (s.stockIndex !== null && s.stockIndex !== undefined && db.stocks[s.stockIndex]) {
-                if (db.stocks[s.stockIndex].cogs !== undefined && db.stocks[s.stockIndex].cogs !== null && db.stocks[s.stockIndex].cogs !== '') {
-                    unitC = parseFloat(db.stocks[s.stockIndex].cogs) || 0;
+            let items = getNormalizedSaleItems(s);
+            let totalCost = 0;
+            items.forEach(it => {
+                let uCogs = it.cogs || 0;
+                if (it.stockIndex !== null && it.stockIndex !== undefined && db.stocks[it.stockIndex]) {
+                    if (db.stocks[it.stockIndex].cogs !== undefined && db.stocks[it.stockIndex].cogs !== null && db.stocks[it.stockIndex].cogs !== '') {
+                        uCogs = parseFloat(db.stocks[it.stockIndex].cogs) || 0;
+                    }
                 }
-            }
-            let profit = (s.qty || 0) * (s.unitPrice - unitC);
-            let totalRev = (s.qty || 0) * s.unitPrice;
-            let margin = totalRev > 0 ? ((profit / totalRev) * 100).toFixed(1) : '0.0'; // 👈 Profit Margin တွက်ချက်ရန်
+                totalCost += (it.qty || 0) * uCogs;
+            });
+
+            let totalRev = parseFloat(s.total) || items.reduce((sum, it) => sum + ((it.qty || 0) * (it.unitPrice || 0)), 0);
+            let profit = totalRev - totalCost;
+            let margin = totalRev > 0 ? ((profit / totalRev) * 100).toFixed(1) : '0.0';
 
             let isPendingDelete = db.approvals.some(a => a.type === 'sale' && a.targetId === s.id);
             let isPendingEdit = db.approvals.some(a => a.type === 'sale_edit' && a.targetId === s.id);
             let isPending = isPendingDelete || isPendingEdit;
 
+            let itemsHtml = items.map(it => `<div class="font-semibold text-slate-800 dark:text-slate-100">${it.itemName} <span class="text-amber-800 dark:text-amber-300 font-mono text-[11px]">x${it.qty}</span></div>`).join('');
+
             let tr = document.createElement('tr');
-            tr.className = "hover:bg-slate-50 transition-colors";
+            tr.className = "hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors";
             tr.innerHTML = `
                 <td class="p-3">
-                    <div class="font-bold text-slate-900">${s.custName || 'Guest'}</div>
+                    <div class="font-bold text-slate-900 dark:text-slate-100">${s.custName || 'Guest'}</div>
                     <div class="text-[10px] text-slate-400 font-mono">${s.date || '-'} | ${s.custPhone || ''}</div>
                 </td>
                 <td class="p-3">
-                    <div class="font-semibold text-slate-800">${s.itemName}</div>
-                    <div class="text-[10px] text-amber-900 font-medium">${s.paymentType || 'Cash'} (${s.deliveryType || 'Full Paid'})</div>
+                    ${itemsHtml}
+                    <div class="text-[10px] text-amber-900 dark:text-amber-400 font-medium mt-0.5">${s.paymentType || 'Cash'} (${s.deliveryType || 'Full Paid'})</div>
                 </td>
-                <td class="p-3 text-center font-bold text-amber-900">${s.qty}</td>
+                <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${s.qty}</td>
                 <td class="p-3 text-right">
-                    <div class="font-bold text-slate-900">${Number(s.total).toLocaleString()} Ks</div>
+                    <div class="font-bold text-slate-900 dark:text-slate-100">${Number(totalRev).toLocaleString()} Ks</div>
                     ${s.remaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(s.remaining).toLocaleString()} Ks</div>` : ''}
                 </td>
                 <td class="p-3 text-right font-bold text-emerald-600 admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
@@ -2524,8 +2671,8 @@
                             <i class="fa-solid fa-receipt"></i> <span>ဘောက်ချာ</span>
                         </button>
                         ${isPending && currentRole !== 'Admin' ? `<button disabled class="px-2 py-1 bg-amber-400 text-amber-950 rounded-lg text-xs font-bold animate-pulse cursor-not-allowed">Pending</button>` : `
-                            <button onclick="openSaleModal(${realIdx})" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">ပြင်</button>
-                            <button onclick="deleteSale(${realIdx})" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-medium">ဖျက်</button>
+                            <button onclick="openSaleModal(${realIdx})" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 text-slate-700 rounded-lg text-xs font-medium">ပြင်</button>
+                            <button onclick="deleteSale(${realIdx})" class="px-2 py-1 bg-red-50 hover:bg-red-100 dark:bg-red-950/50 text-red-600 rounded-lg text-xs font-medium">ဖျက်</button>
                         `}
                     </div>
                 </td>
@@ -2539,6 +2686,14 @@
         if (!s) return;
         currentSaleForVoucher = s;
 
+        let items = getNormalizedSaleItems(s);
+        let voucherItemsHtml = items.map(it => `
+            <div class="flex justify-between gap-2">
+                <span>${it.itemName} x ${it.qty}</span>
+                <span class="font-mono shrink-0">${Number(it.qty * it.unitPrice).toLocaleString()} Ks</span>
+            </div>
+        `).join('');
+
         let receiptHtml = `
             <div class="text-center space-y-1 pb-2 border-b border-dashed border-slate-300">
                 <h4 class="font-bold text-sm tracking-wider">စန်းမော် ပရိဘောဂ</h4>
@@ -2551,12 +2706,9 @@
                 <div class="flex justify-between"><span>ဖုန်း:</span> <span class="font-mono">${s.custPhone || '-'}</span></div>
                 <div class="flex justify-between"><span>လိပ်စာ:</span> <span class="truncate max-w-[180px]">${s.custAddress || '-'}</span></div>
             </div>
-            <div class="py-2 space-y-1 text-[11px] border-b border-dashed border-slate-300">
+            <div class="py-2 space-y-1.5 text-[11px] border-b border-dashed border-slate-300">
                 <div class="flex justify-between font-bold"><span>Item</span> <span>Total</span></div>
-                <div class="flex justify-between">
-                    <span>${s.itemName} x ${s.qty}</span>
-                    <span class="font-mono">${Number(s.total).toLocaleString()} Ks</span>
-                </div>
+                ${voucherItemsHtml}
             </div>
             <div class="py-2 space-y-1 text-[11px]">
                 <div class="flex justify-between"><span>Payment:</span> <span class="font-bold">${s.paymentType || 'Cash'}</span></div>
@@ -2618,9 +2770,11 @@
     function deleteSale(index) {
         let s = db.sales[index];
         if (currentRole === 'Admin') {
-            if (s.stockIndex !== null && s.stockIndex !== undefined && db.stocks[s.stockIndex]) {
-                db.stocks[s.stockIndex].qty = (db.stocks[s.stockIndex].qty || 0) + (s.qty || 0);
-            }
+            getNormalizedSaleItems(s).forEach(it => {
+                if (it.stockIndex !== null && it.stockIndex !== undefined && db.stocks[it.stockIndex]) {
+                    db.stocks[it.stockIndex].qty = (db.stocks[it.stockIndex].qty || 0) + (it.qty || 0);
+                }
+            });
             db.sales.splice(index, 1);
             saveData();
             renderAll();
@@ -2636,7 +2790,7 @@
                 targetId: s.id,
                 targetIndex: index,
                 custName: s.custName || s.itemName,
-                detail: `အရောင်းဖျက်ရန်: ${s.itemName} (${s.qty} ခု)`,
+                detail: `အရောင်းဖျက်ရန်: ${s.itemName} (စုစုပေါင်း ${s.qty} ခု)`,
                 actionType: 'Delete Sale'
             });
             saveData();
@@ -3495,14 +3649,32 @@
             if (app.targetIndex !== null && app.targetIndex !== undefined && db.stocks[app.targetIndex]) {
                 db.stocks[app.targetIndex] = app.newData;
             }
-        } else if (app.type === 'sale') {
-            // 👈 အရောင်းဖျက်ခြင်းကို အတည်ပြုခြင်း (စတော့ပြန်ထည့်ပေးမည်)
+       } else if (app.type === 'sale') {
             let s = db.sales[app.targetIndex];
-            if (s && s.stockIndex !== null && s.stockIndex !== undefined && db.stocks[s.stockIndex]) {
-                db.stocks[s.stockIndex].qty = (db.stocks[s.stockIndex].qty || 0) + (s.qty || 0);
+            if (s) {
+                getNormalizedSaleItems(s).forEach(it => {
+                    if (it.stockIndex !== null && it.stockIndex !== undefined && db.stocks[it.stockIndex]) {
+                        db.stocks[it.stockIndex].qty = (db.stocks[it.stockIndex].qty || 0) + (it.qty || 0);
+                    }
+                });
             }
             db.sales.splice(app.targetIndex, 1);
         } else if (app.type === 'sale_edit') {
+            let oldSale = db.sales[app.targetIndex];
+            if (oldSale) {
+                getNormalizedSaleItems(oldSale).forEach(oi => {
+                    if (oi.stockIndex !== null && oi.stockIndex !== undefined && db.stocks[oi.stockIndex]) {
+                        db.stocks[oi.stockIndex].qty = (db.stocks[oi.stockIndex].qty || 0) + (oi.qty || 0);
+                    }
+                });
+            }
+            if (app.newData) {
+                getNormalizedSaleItems(app.newData).forEach(ni => {
+                    if (ni.stockIndex !== null && ni.stockIndex !== undefined && db.stocks[ni.stockIndex]) {
+                        db.stocks[ni.stockIndex].qty = Math.max(0, (db.stocks[ni.stockIndex].qty || 0) - (ni.qty || 0));
+                    }
+                });
+            }
             db.sales[app.targetIndex] = app.newData;
         } else if (app.type === 'expense_edit') {
             db.expenses[app.targetIndex] = app.newData;
