@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.6)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.7)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1520,21 +1520,6 @@
         document.getElementById('startupRoleModal').classList.remove('hidden');
     }
 
-   function verifyStartupAdminPin() {
-    const pin = document.getElementById('startupPinInput').value.trim();
-    if (pin === getAdminPin()) {
-        currentRole = 'Admin';
-        document.getElementById('startupAdminPinModal').classList.add('hidden');
-        showToast("Admin Mode သို့ အောင်မြင်စွာ ဝင်ရောက်ပါပြီ။", "success");
-        updateRoleUI();
-
-        // 👉 PIN မှန်မှသာ Data များကို စတင် ချိတ်ဆက် ဆွဲထုတ်မည်
-        attachFirestoreListener();
-    } else {
-        showToast("Admin PIN နံပါတ် မှားယွင်းနေပါသည်။", "error");
-    }
-}
-
     function updateRoleUI() {
         document.getElementById('currentRoleDisplay').innerText = `Mode: ${currentRole} ${currentRole === 'Admin' ? '(Full Access)' : '(Restricted Access)'}`;
         const roleBtn = document.getElementById('roleToggleBtn');
@@ -2124,7 +2109,6 @@
             saveData();
             renderAll();
             showToast("ပစ္စည်းစာရင်းနှင့် ဆက်စပ်အရောင်းမှတ်တမ်းများ ဖယ်ရှားပြီးပါပြီ။", "success");
-        }
         } else {
             if (db.approvals.some(a => a.type === 'stock' && (a.targetId === st.sku || a.custName === st.name))) {
                 showToast("Admin ဖျက်ရန် ခွင့်ပြုချက် တောင်းဆိုထားပြီး ဖြစ်ပါသည်။", "error");
@@ -2240,9 +2224,7 @@
         });
     }
 
-    function openSaleModal(index = null) {
-        // Search Input ရှိပါက အစက ရှင်းလင်းပေးရန်
-        let currentSaleItems = [];
+    let currentSaleItems = [];
 
     function getNormalizedSaleItems(s) {
         if (Array.isArray(s.items) && s.items.length > 0) {
