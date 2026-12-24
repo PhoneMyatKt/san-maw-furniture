@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.11)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.12)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2077,25 +2077,11 @@
     function deleteStock(index) {
         let st = db.stocks[index];
        if (currentRole === 'Admin') {
-            if (db.sales.some(s => getNormalizedSaleItems(s).some(it => Number(it.stockIndex) === Number(index) && it.stockIndex !== null && it.stockIndex !== undefined))) {
-                showToast('အရောင်းမှတ်တမ်းရှိသော Stock ကို ဖျက်၍မရပါ။ လက်ကျန် Qty ကို တကယ့်လက်ကျန်အတိုင်း ပြင်ပါ။','error');
-                return;
-            }
+            if(!st)return;
+            if(SanMawCore.soldStock(db,Number(index))){showToast('အရောင်းမှတ်တမ်းရှိသော Stock ကို ဖျက်၍မရပါ။','error');return;}
             if (!confirm('ဖျက်မည့် Stock: '+String(st.name)+' ('+String(st.sku)+')။ ဖျက်ရန် အတည်ပြုပါ။')) return;
-            db.sales.forEach(s => {
-                if (s.stockIndex !== null && s.stockIndex !== undefined && s.stockIndex > index) {
-                    s.stockIndex -= 1;
-                }
-                if (Array.isArray(s.items)) {
-                    s.items.forEach(it => {
-                        if (it.stockIndex !== null && it.stockIndex !== undefined && it.stockIndex > index) {
-                            it.stockIndex -= 1;
-                        }
-                    });
-                }
-            });
-
-            db.stocks.splice(index, 1);
+            try{const next=SanMawCore.applyStockChange(db,'admin','stock_delete',{targetSku:st.sku,before:SanMawCore.stockFingerprint(st)});db.stocks=next.stocks;db.sales=next.sales;}
+            catch(err){showToast('Stock ဖျက်၍မရပါ: '+err.message,'error');return;}
             saveData();
             renderAll();
             showToast("Stock စာရင်းမှ ဖယ်ရှားထားပါသည်။ အရောင်းမှတ်တမ်း မဖျက်ပါ။", "success");
@@ -3635,14 +3621,17 @@
         if (currentRole !== 'Admin') return;
         let app = db.approvals[index];
 
+        if (!app) return;
         if (app.type === 'stock') {
-            // 👈 စတော့ဖျက်ခြင်းကို အတည်ပြုခြင်း
-            db.stocks.splice(app.targetIndex, 1);
+            // Legacy approval uses stable SKU, never a stale array index, and preserves historic sales.
+            const st=db.stocks.find(x=>x.sku===app.targetId);
+            if(!st){showToast('Approval အဟောင်း၏ SKU မကိုက်ညီပါ။ ပြန်စစ်ဆေးပါ။','error');return;}
+            if(!confirm('Approval အဟောင်း: '+st.name+' ('+st.sku+') ကို ဖျက်မည်လား။'))return;
+            try{const next=SanMawCore.applyStockChange(db,'admin','stock_delete',{targetSku:st.sku,before:SanMawCore.stockFingerprint(st)});db.stocks=next.stocks;db.sales=next.sales;}
+            catch(err){showToast('Stock ဖျက်၍မရပါ: '+err.message,'error');return;}
         } else if (app.type === 'stock_edit') {
-            // 👈 စတော့ပြင်ဆင်မှုကို အတည်ပြုခြင်း
-            if (app.targetIndex !== null && app.targetIndex !== undefined && db.stocks[app.targetIndex]) {
-                db.stocks[app.targetIndex] = app.newData;
-            }
+            // No before-image exists on old requests. Never overwrite cost or a quantity changed by a later sale.
+            showToast('Approval အဟောင်းဖြစ်၍ Stock ကို လက်ရှိအခြေအနေစစ်ပြီး Admin မှပြင်ပါ။ သို့မဟုတ် Staff မှ request အသစ်တင်ပါ။','error');return;
        } else if (app.type === 'sale') {
             let s = db.sales[app.targetIndex];
             if (s) {
