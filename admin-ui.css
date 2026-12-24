@@ -1,0 +1,189 @@
+/* San Maw Furniture — shared professional POS design, Admin presentation only. */
+:root{--pos-ink:#172e2c;--pos-muted:#647970;--pos-bg:#f1f5f3;--pos-surface:#fff;--pos-line:#dce6e0;--pos-primary:#236458;--pos-deep:#174d42;--pos-gold:#d6aa72;--pos-soft:#e5f2ec;--pos-shadow:0 1px 2px #102b2210,0 5px 18px #1d403508}
+html.dark{--pos-ink:#e4f1ea;--pos-muted:#a1c2b0;--pos-bg:#101d1b;--pos-surface:#1b2d28;--pos-line:#355047;--pos-primary:#367f69;--pos-deep:#22604e;--pos-soft:#263f35;--pos-shadow:0 1px 5px #0003}
+body.pos-admin-shell{background:var(--pos-bg);color:var(--pos-ink);font-family:Inter,"Noto Sans Myanmar",system-ui,sans-serif;min-height:100vh;height:auto;min-width:0;max-width:100%;overflow-x:hidden;user-select:auto;padding-bottom:26px}
+body.pos-admin-shell .hidden,body.pos-admin-shell [hidden]{display:none!important}
+#adminHeader{background:#172e2c!important;box-shadow:none;border-bottom:1px solid #2b4943;z-index:40}
+#adminHeader>div{min-height:69px;max-width:1600px;padding:12px 22px;gap:11px;flex-wrap:nowrap}
+#adminHeader>div>div:first-child{min-width:0;gap:8px}
+#adminHeader>div>div:first-child>i{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;background:#f2d2a2!important;color:#433526!important;border-radius:11px;font-size:23px}
+#adminHeader h1{font-size:18px;line-height:1.45;letter-spacing:0;font-weight:750}
+#currentRoleDisplay{color:#b8ccc4!important;font-size:11px!important;white-space:nowrap}
+#adminHeader .admin-header-actions{flex-wrap:nowrap;gap:7px;flex:0 0 auto}
+#adminHeader .admin-header-actions button{background:#254440!important;border:1px solid #577069!important;color:#e6f1eb!important;min-height:39px;border-radius:8px;padding:8px 12px;font-size:12px}
+#adminHeader .admin-header-actions button:hover{background:#365d52!important}
+#adminHeader .admin-header-actions #roleToggleBtn{background:#d6aa72!important;color:#25352c!important;border-color:#d6aa72!important}
+body[data-pos-role=Admin] #adminHeader button[onclick^="switchTab"]{display:none!important}
+#adminBreadcrumb{position:relative;background:var(--pos-surface)!important;border:1px solid var(--pos-line);border-radius:10px;box-shadow:none;color:var(--pos-ink);z-index:32;margin:0 0 12px}
+#adminBreadcrumb>div{max-width:1600px;padding:10px 14px;gap:8px}
+#activeTabIndicator{border:0!important;border-radius:7px;background:var(--pos-soft)!important;color:var(--pos-ink)!important;padding:8px 10px;font-size:13px;font-weight:750;min-width:0;white-space:normal}
+#activeTabIndicator i{color:var(--pos-primary)!important}
+#adminMenuButton{background:var(--pos-primary)!important;border-radius:7px;box-shadow:none;min-height:42px}
+#menuDropdown{background:var(--pos-surface)!important;border:1px solid var(--pos-line);box-shadow:0 12px 24px #152e2730;border-radius:10px;max-height:min(65vh,520px);overflow:auto;overscroll-behavior:contain;width:min(260px,calc(100vw - 28px))}
+#menuDropdown button{min-height:44px;color:var(--pos-ink)!important;border-radius:6px;line-height:1.45;padding:9px 12px!important;box-shadow:none;text-align:left}
+#menuDropdown .menu-extra{display:flex;align-items:center;gap:11px;font-size:12px;font-weight:650}
+#menuDropdown i{width:20px;color:var(--pos-primary)!important}
+#menuDropdown button[aria-current="page"],#menuDropdown button:hover{background:var(--pos-soft)!important;color:var(--pos-deep)!important}
+html.dark #menuDropdown button[aria-current="page"]{color:#d9f0e2!important}
+#adminSidebar{display:none}
+#adminBottomNav{display:none}
+body.pos-admin-shell main{max-width:1600px;min-width:0;width:100%;padding:0 0 24px}
+body.pos-admin-shell main>section{min-width:0}
+body.pos-admin-shell main>section>div{min-width:0}
+body.pos-admin-shell main>section>div.bg-white,body.pos-admin-shell main>section .bg-white:not([class*="bg-white/"]){border-color:var(--pos-line);border-radius:10px;box-shadow:var(--pos-shadow)}
+html:not(.dark) body.pos-admin-shell main>section .text-slate-900,html:not(.dark) body.pos-admin-shell main>section .text-slate-800{color:var(--pos-ink)}
+body.pos-admin-shell main h2{font-size:18px!important;font-weight:750;line-height:1.5;letter-spacing:-.012em;overflow-wrap:anywhere}
+body.pos-admin-shell main h3{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+body.pos-admin-shell main p{line-height:1.6;overflow-wrap:anywhere}
+body.pos-admin-shell main button,body.pos-admin-shell [id$="Modal"] button{border-radius:8px;min-height:40px;font-weight:650;max-width:100%;line-height:1.4}
+body.pos-admin-shell main button.bg-amber-800,body.pos-admin-shell [id$="Modal"] button.bg-amber-800,body.pos-admin-shell .admin-primary{background:var(--pos-primary)!important;color:white!important;border:1px solid var(--pos-primary);box-shadow:none;font-weight:750}
+body.pos-admin-shell main button.bg-amber-800:hover,body.pos-admin-shell [id$="Modal"] button.bg-amber-800:hover,body.pos-admin-shell .admin-primary:hover{background:var(--pos-deep)!important}
+body.pos-admin-shell main .fa-solid.text-amber-700,body.pos-admin-shell main .fa-solid.text-amber-600{color:var(--pos-primary)!important}
+body.pos-admin-shell main input,body.pos-admin-shell main select,body.pos-admin-shell [id$="Modal"] input:not([type="checkbox"]):not([type="radio"]),body.pos-admin-shell [id$="Modal"] select,body.pos-admin-shell [id$="Modal"] textarea{border-radius:7px;min-height:42px;max-width:100%;border-color:#ccdad2;font-size:14px;line-height:1.4;color:var(--pos-ink)}
+html.dark body.pos-admin-shell main input,html.dark body.pos-admin-shell main select,html.dark body.pos-admin-shell [id$="Modal"] input,html.dark body.pos-admin-shell [id$="Modal"] select{border-color:var(--pos-line)}
+body.pos-admin-shell button:focus-visible,body.pos-admin-shell input:focus-visible,body.pos-admin-shell select:focus-visible{outline:3px solid #d6aa72;outline-offset:2px}
+body.pos-admin-shell [id$="Modal"]{overscroll-behavior:contain}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal)>div:not([class*="min-h"]){max-width:min(100%,600px);border-radius:12px}
+body.pos-admin-shell #googleLoginModal>div,body.pos-admin-shell #startupRoleModal>div,body.pos-admin-shell #startupAdminPinModal>div{max-width:430px;width:100%;border-radius:15px;border-color:var(--pos-line);padding:24px;box-shadow:0 16px 45px #112c2470}
+body.pos-admin-shell #googleLoginModal,body.pos-admin-shell #startupRoleModal,body.pos-admin-shell #startupAdminPinModal{background:#162f2ce8!important;overflow:auto}
+#googleLoginModal h2,#startupRoleModal h2{font-size:20px}
+#googleLoginModal label{font-size:13px}
+#googleLoginModal input,#startupAdminPinModal input{font-size:16px;min-height:47px}
+#startupRoleModal button{min-height:48px;text-align:left;font-size:13px}
+#startupRoleModal .role-choice{color:var(--pos-ink);background:var(--pos-soft);border-color:var(--pos-line)}
+#startupRoleModal .role-subtitle{color:var(--pos-muted)}
+#startupRoleModal button[onclick="signOutAndSwitchAccount()"]{text-align:center;justify-content:center}
+#splashScreen{background:#172e2c!important}
+#adminOverviewCard{padding:20px}
+.admin-overview-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.admin-overview-heading p{font-size:12px;color:var(--pos-muted);margin-top:4px}
+.admin-eyebrow{display:block;color:#587d71;font-size:10px;letter-spacing:.11em;font-weight:750;margin-bottom:4px}
+.admin-primary{padding:11px 14px;font-size:12px;flex-shrink:0}
+.admin-summary-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.admin-summary-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;border:1px solid var(--pos-line);border-radius:8px;background:var(--pos-bg);color:var(--pos-ink);padding:12px;text-align:left}
+.admin-summary-grid button:hover{background:var(--pos-soft)}
+.admin-summary-grid small{color:var(--pos-muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.admin-summary-grid strong{font-size:26px;line-height:1.3;font-weight:800;font-variant-numeric:tabular-nums}
+.admin-summary-grid span{font-size:10px;color:var(--pos-primary);font-weight:700}
+#section-report>div:nth-child(2){background:#204d42!important;border-color:#204d42!important;box-shadow:none;border-radius:10px}
+#section-report #expectedCashDisplay{font-size:24px!important;line-height:1.3;color:white!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#section-report #cardTotalRevenue,#section-report #cardGrossProfit,#section-report #cardTotalExpenses,#section-report #cardNetProfit{font-size:clamp(17px,2vw,24px);font-weight:800;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+#section-report #netProfitAlertText{white-space:normal;font-size:10px}
+#section-report>div:nth-child(3)>div{min-width:0;padding:14px}
+#stockListPanel,#stockCategoryPanel{box-shadow:none!important}
+.admin-record-table{width:100%;border-collapse:separate;border-spacing:0}
+.admin-record-table th{background:var(--pos-soft);color:var(--pos-muted);font-size:11px;font-weight:750;padding:12px 10px}
+.admin-record-table td{border-bottom:1px solid var(--pos-line);font-size:13px;padding:12px 10px;vertical-align:middle;overflow-wrap:anywhere}
+.admin-record-table tbody tr:last-child td{border-bottom:0}
+.admin-record-table tbody tr:hover{background:var(--pos-soft)}
+.admin-record-table td button{min-height:39px!important;border-radius:7px!important}
+.stock-row-name{font-size:14px;line-height:1.4}
+.stock-row-sku{font-size:11px}
+.sm-stock-group-grid{gap:12px!important}
+.sm-stock-card{border:1px solid var(--pos-line)!important;border-radius:9px!important;box-shadow:none!important}
+#secureStockApprovalList article{border-color:var(--pos-line);border-left:4px solid #c69150;border-radius:9px!important;background:var(--pos-surface)}
+#secureStockApprovalList article button{min-height:43px}
+#section-approval .admin-only{max-width:100%}
+#toast{max-width:min(420px,calc(100vw - 24px));border-radius:9px}
+@media(min-width:900px){
+ body.pos-admin-shell[data-pos-role=Admin]{display:grid;grid-template-columns:222px minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:0 18px;padding:0 22px 30px}
+ body.pos-admin-shell[data-pos-role=Admin] #adminHeader{grid-column:1/-1;grid-row:1;margin:0 -22px 16px}
+ body.pos-admin-shell[data-pos-role=Admin] #adminBreadcrumb{grid-column:2;grid-row:2;align-self:start;margin-bottom:16px}
+ body.pos-admin-shell[data-pos-role=Admin] main{grid-column:2;grid-row:3;max-width:none;margin:0;min-width:0}
+ body.pos-admin-shell[data-pos-role=Admin] #adminSidebar:not(.hidden){display:flex;flex-direction:column;gap:4px;grid-column:1;grid-row:2/4;align-self:start;position:sticky;top:86px;background:#203c38;border:1px solid #203c38;color:#d6e5df;border-radius:11px;padding:12px 9px;min-width:0;max-height:calc(100vh - 104px);overflow-y:auto;overscroll-behavior:contain}
+ #adminSidebar .admin-sidebar-label{color:#90b3a9;font-size:10px;font-weight:750;letter-spacing:.11em;padding:8px 11px}
+ #adminSidebar button{display:flex;align-items:center;gap:10px;min-height:44px;border-radius:7px;padding:8px 11px;color:#d6e5df;font-size:13px;font-weight:650;line-height:1.45;text-align:left;min-width:0;overflow-wrap:anywhere}
+ #adminSidebar button i{width:20px;flex:0 0 20px;color:#a4c7bc}
+ #adminSidebar button:hover{background:#294e48}
+ #adminSidebar button[aria-current="page"]{background:#ddeee7;color:#234b40}
+ #adminSidebar button[aria-current="page"] i{color:#236458}
+ #adminSidebar .admin-quick-sale{background:#d6aa72;color:#25352c;margin-top:10px}
+ #adminSidebar .admin-quick-sale i{color:#25352c}
+ #adminSidebar .admin-sidebar-note{border-top:1px solid #456159;font-size:12px;margin:12px 7px 0;padding:12px 2px 2px}
+ #adminSidebar .admin-sidebar-note>span{display:inline-block;width:7px;height:7px;background:#57a184;border-radius:100%;margin-right:6px}
+ #adminSidebar .admin-sidebar-note small{display:block;margin-left:13px;font-size:10px;color:#aec5bc}
+ .admin-nav-badge{margin-left:auto;background:#e7c694;color:#354237;border-radius:999px;padding:2px 7px;min-width:21px;text-align:center;font-size:11px}
+ body[data-pos-role=Admin] #adminBreadcrumb .legacy-left-actions{display:none!important}
+ body[data-pos-role=Admin] #adminMenuButton{display:none!important}
+ body[data-pos-role=Admin] #adminBreadcrumb>div{padding:12px 16px}
+}
+@media(min-width:900px) and (max-width:1180px){
+ body.pos-admin-shell[data-pos-role=Admin]{grid-template-columns:185px minmax(0,1fr);gap:0 13px;padding-left:15px;padding-right:15px}
+ body.pos-admin-shell[data-pos-role=Admin] #adminHeader{margin-left:-15px;margin-right:-15px}
+ .admin-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:899px){
+ body.pos-admin-shell{display:block;padding:0 12px 92px}
+ #adminHeader{margin:0 -12px 10px}
+ #adminHeader>div{padding:9px 13px;min-height:61px}
+ #adminHeader h1{font-size:15px}
+ #adminHeader>div>div:first-child>i{width:36px;height:36px;flex-basis:36px;font-size:19px}
+ #currentRoleDisplay{font-size:10px!important}
+ #adminHeader .admin-header-actions{gap:5px}
+ #adminHeader .admin-header-actions button{min-height:37px;padding:7px 8px;font-size:11px}
+ body[data-pos-role=Admin] #adminBreadcrumb .legacy-left-actions{display:none!important}
+ body[data-pos-role=Admin] #adminBottomNav:not(.hidden){position:fixed;z-index:35;bottom:0;left:0;right:0;display:flex;justify-content:space-evenly;gap:3px;padding:6px 7px max(7px,env(safe-area-inset-bottom));background:var(--pos-surface);border-top:1px solid var(--pos-line);box-shadow:0 -4px 16px #263f2d14}
+ #adminBottomNav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;border-radius:7px;color:var(--pos-muted);font-size:10px;min-height:50px;position:relative}
+ #adminBottomNav button i{font-size:19px;color:var(--pos-muted)}
+ #adminBottomNav button[aria-current="page"]{background:var(--pos-soft);color:var(--pos-primary);font-weight:800}
+ #adminBottomNav button[aria-current="page"] i{color:var(--pos-primary)}
+ #adminBottomNav .admin-nav-badge{position:absolute;right:8px;top:3px;border-radius:20px;padding:1px 5px;background:#c58e4e;color:white;font-size:10px}
+ .admin-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #adminBreadcrumb>div{padding:9px 10px}
+}
+@media(max-width:600px){
+ body.pos-admin-shell{padding:0 10px 92px}
+ #adminHeader{margin:0 -10px 10px}
+ #adminHeader>div{padding:8px 9px;gap:5px;min-height:56px}
+ #adminHeader h1{font-size:13px}
+ #currentRoleDisplay{font-size:9px!important}
+ #adminHeader .admin-header-actions button{padding:7px 6px;font-size:10px;min-height:37px}
+ #adminHeader .admin-header-actions button>i{margin:0}
+ body.pos-admin-shell #adminHeader .admin-header-actions #roleToggleBtn span{white-space:normal;max-width:52px}
+ #activeTabIndicator{font-size:12px;padding:7px 9px}
+ body.pos-admin-shell main h2{font-size:16px!important}
+ body.pos-admin-shell main input,body.pos-admin-shell main select,body.pos-admin-shell [id$="Modal"] input:not([type="checkbox"]):not([type="radio"]),body.pos-admin-shell [id$="Modal"] select,body.pos-admin-shell [id$="Modal"] textarea{font-size:16px!important;min-height:44px}
+ body.pos-admin-shell main button{min-height:44px;white-space:normal}
+ #adminOverviewCard{padding:14px}
+ .admin-overview-heading{gap:7px}
+ .admin-overview-heading p{font-size:11px}
+ .admin-primary{padding:9px 10px;white-space:normal;font-size:11px}
+ .admin-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .admin-summary-grid button:last-child{grid-column:1/-1}
+ .admin-summary-grid strong{font-size:22px}
+ .admin-summary-grid button{padding:10px;min-height:78px}
+ /* Responsive record cards: preserve actions, labels, amounts and keyboard access. */
+ .admin-record-table{display:block;min-width:0!important;width:100%;border-collapse:separate;border-spacing:0}
+ .admin-record-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);margin:-1px;white-space:nowrap}
+ .admin-record-table tbody{display:grid;gap:9px;min-width:0;padding:10px}
+ .admin-record-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid var(--pos-line);border-radius:9px;padding:12px;background:var(--pos-surface);min-width:0}
+ .admin-record-table td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:3px;border:0;text-align:left!important;padding:0!important;white-space:normal!important;line-height:1.45;font-size:13px}
+ .admin-record-table td::before{content:attr(data-pos-label);font-size:10px;color:var(--pos-muted);font-weight:650;text-transform:uppercase;line-height:1.3}
+ .admin-record-table td:first-child,.admin-record-table td:last-child{grid-column:1/-1}
+ .admin-record-table td:last-child{border-top:1px solid var(--pos-line);padding-top:9px!important}
+ .admin-record-table td[data-empty-row="true"]{grid-column:1/-1;display:block;text-align:center!important;border:0!important;padding:14px 0!important}
+ .admin-record-table td[data-empty-row="true"]::before{content:none}
+ .admin-record-table td:last-child>div{width:100%;flex-wrap:wrap;justify-content:flex-start;gap:6px}
+ .admin-record-table td:last-child button{min-height:44px!important;flex:1;white-space:normal!important}
+ .sm-stock-group-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ #section-report>div:nth-child(3)>div{padding:12px}
+ #section-report #expectedCashDisplay{font-size:20px!important}
+ #section-report>div:nth-child(3) .truncate{white-space:normal!important}
+ #googleLoginModal>div,#startupRoleModal>div{padding:20px!important}
+ #secureStockApprovalList article{padding:12px!important}
+}
+@media(max-width:360px){#adminHeader h1{font-size:12px}#currentRoleDisplay{font-size:8px!important}#adminHeader>div>div:first-child>i{width:31px;height:31px;flex-basis:31px}#adminHeader .admin-header-actions{gap:3px}#adminHeader .admin-header-actions button{padding:6px 5px;font-size:10px}#adminHeader #roleToggleBtn span{max-width:42px}.sm-stock-group-grid{grid-template-columns:minmax(0,1fr)!important}}
+@media print{#adminSidebar,#adminBottomNav,#adminBreadcrumb,#adminHeader{display:none!important}body.pos-admin-shell{display:block!important;padding:0!important}}
+#adminBreadcrumb{top:auto!important;scroll-margin-top:76px}
+.admin-icon{width:20px;height:20px;flex:0 0 20px;display:block}
+.admin-brand-mark{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;background:#f2d2a2;color:#433526;border-radius:11px}
+.admin-brand-mark .admin-icon{width:28px;height:28px}
+#adminSidebar .admin-icon{color:#a4c7bc}
+#adminSidebar button[aria-current="page"] .admin-icon,#adminSidebar .admin-quick-sale .admin-icon{color:inherit}
+#adminBottomNav .admin-icon{width:20px;height:20px;color:inherit}
+#startupRoleModal>div>div:first-child .admin-icon,#googleLoginModal>div>div:first-child .admin-icon{width:30px;height:30px}
+#startupRoleModal .role-choice .admin-icon{width:21px;height:21px}
+#adminHeader .admin-header-actions .admin-icon{width:17px;height:17px;flex:0 0 17px}
+@media(max-width:899px){.admin-brand-mark{width:36px;height:36px;flex-basis:36px}.admin-brand-mark .admin-icon{width:24px;height:24px}}
+@media(max-width:600px){.admin-record-table tbody tr:hover{background:var(--pos-surface)}}
+@media(max-width:360px){.admin-brand-mark{width:31px;height:31px;flex-basis:31px}.admin-brand-mark .admin-icon{width:21px;height:21px}}
