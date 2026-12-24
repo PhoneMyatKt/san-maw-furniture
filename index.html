@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.9)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.10)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -165,11 +165,11 @@
 
         <div class="space-y-3 pt-1">
             <button onclick="openGMLogin()" class="w-full py-2 font-bold text-amber-800">GM Mode (Luke account ဖြင့် ဝင်ရန်)</button>
-            <button onclick="signOutAndSwitchAccount()" class="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 py-3.5 px-4 rounded-2xl text-xs font-bold transition flex items-center justify-center space-x-2.5 border border-slate-200 dark:border-slate-700 shadow-sm">
+            <button onclick="openOwnerStaffMode()" class="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 py-3.5 px-4 rounded-2xl text-xs font-bold transition flex items-center justify-center space-x-2.5 border border-slate-200 dark:border-slate-700 shadow-sm">
                 <i class="fa-solid fa-user text-amber-800 dark:text-amber-400 text-base"></i>
                 <div class="text-left">
                     <div class="font-bold">ဆိုင်ဝန်ထမ်း (Staff Mode)</div>
-                    <div class="text-[10px] text-slate-500 dark:text-slate-400 font-normal">Staff account ဖြင့် ဝင်ရန်</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 font-normal">Admin account ဖြင့် Staff Mode ဝင်ရန်</div>
                 </div>
             </button>
             <button onclick="promptStartupAdminPin()" class="w-full bg-amber-800 hover:bg-amber-900 text-white py-3.5 px-4 rounded-2xl text-xs font-bold transition flex items-center justify-center space-x-2.5 shadow-lg">
@@ -1402,6 +1402,13 @@
         });
 }
     
+    async function openOwnerStaffMode() {
+        if(ownerSaveBusy){showToast('Save is pending. Please wait.', 'error');return;}
+        if(!await enforceAdminSession())return;
+        if(stopFirestoreListener){stopFirestoreListener();stopFirestoreListener=null;}
+        clearOwnerSession();
+        location.assign('./operations.html?mode=staff');
+    }
     async function openGMLogin() {
         if (!confirm('GM Mode ဝင်ရန် ယခု Account မှ Sign out လုပ်မည်။ ဆက်လုပ်မလား?')) return;
         if (ownerSaveBusy) { showToast('Save is pending. Please wait.', 'error'); return; }

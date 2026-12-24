@@ -10,6 +10,8 @@ service cloud.firestore {
     function gm() { return roleIs('gm'); }
     function manager() { return admin() || gm(); }
     function staff() { return roleIs('staff') && freshMonth(); }
+    // Owner may intentionally use the restricted Staff UI under their own identity.
+    function submitter() { return staff() || admin(); }
     function str(v, n) { return v is string && v.size() <= n; }
     function nonempty(v,n) { return str(v,n) && v.size() > 0; }
     function positive(v) { return v is number && v > 0 && v <= 1000000000000; }
@@ -48,10 +50,10 @@ service cloud.firestore {
     }
     // Staff can submit append-only proposed records, not change canonical stock/costs or other users' submissions.
     match /sanmaw_staff_entries/{entryId} {
-      allow get: if gm() || (staff() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
-      allow list: if gm() || (staff() && resource.data.actorUid == request.auth.uid);
+      allow get: if gm() || (submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
+      allow list: if gm() || (submitter() && resource.data.actorUid == request.auth.uid);
 
-      allow create: if staff() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && payloadValid(request.resource.data.action,request.resource.data.payload);
+      allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && payloadValid(request.resource.data.action,request.resource.data.payload);
       allow update: if gm() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid;
       allow delete: if false;
     }
