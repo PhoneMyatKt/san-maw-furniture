@@ -25,7 +25,7 @@ function safeStock(s,db,index,gm=false){
 }
 function stockFingerprint(s){return {sku:String(s.sku),name:String(s.name),category:String(s.category),qty:num(s.qty),salePrice:num(s.salePrice),photoId:s.photoId||''};}
 function applyStockChange(db,role,action,input,photoId){
-  if(role!=='admin')throw Error('permission-denied');
+  if(!management(role))throw Error('permission-denied');
   const next=clone(db), idx=asArray(next.stocks).findIndex(s=>s.sku===input.targetSku);
   if(idx<0)throw Error('unknown-stock');
   const st=next.stocks[idx], before=stockFingerprint(st);
