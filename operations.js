@@ -84,7 +84,13 @@ $('closeEntry').onclick=()=>navigate(returnPane==='entry'?(isManager()?'all':'st
 $('bottomMore').onclick=()=>{menuExpanded(true);$('workspaceSidebar').scrollIntoView?.({block:'start',behavior:'instant'});};
 
 function publish(tx,canonical){tx.set(view(),{...SanMawCore.staffView(canonical,today()),publishedAt:serverTime()});}
-function requireData(d){if(!d.exists)throw Error('POS database is not initialized.');return d.data();}
+const ledgerKeys=['stocks','sales','preorders','expenses','purchases','suppliers','workers','approvals'];
+function requireData(d){if(!d.exists)throw Error('POS record missing. No data was reset.');return d.data();}
+function requireLedger(d){
+ const raw=requireData(d);if(!raw||!Array.isArray(raw.stocks)||!Array.isArray(raw.sales)||ledgerKeys.some(k=>Object.hasOwn(raw,k)&&!Array.isArray(raw[k])))throw Error('POS data invalid; no write performed.');
+ return raw;
+}
+
 function make(tag,text){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;}
 function empty(root,message='မှတ်တမ်းမရှိပါ။'){const p=make('p',message);p.className='empty-state';root.append(p);}
 function recordTable(cols){
@@ -173,10 +179,10 @@ async function refresh(){
  try{
   if(!from||!to||from>to)throw Error('Invalid date range.');$('dateSummary').textContent=from===to?from+' · MMT':from+' – '+to+' · MMT';
   if(isManager()){
-   const raw=requireData(await main().get()); if(e!==epoch)return;
+   const raw=requireLedger(await main().get({source:'server'})); if(e!==epoch)return;
    data=SanMawCore.snapshot(raw,role,{from,to});
   } else {
-   const doc=await view().get();if(e!==epoch)return;
+   const doc=await view().get({source:'server'});if(e!==epoch)return;
    if(!doc.exists)throw Error('Staff view not published. Ask the manager to refresh it.');
    const v=doc.data(); if(v.role!=='staff'||v.finance||v.settings||v.stocks.some(s=>privateKeys.some(k=>Object.hasOwn(s,k)))||v.sales.some(s=>privateKeys.some(k=>Object.hasOwn(s,k))||(s.items||[]).some(i=>privateKeys.some(k=>Object.hasOwn(i,k)))))throw Error('Unexpected financial data; stopped.');
    const within=d=>d>=from&&d<=to;
@@ -194,6 +200,30 @@ async function pagedQueue(collection,field,value){
  return records;
 }
 const ownQueue=(collection,uid)=>pagedQueue(collection,'actorUid',uid);
+async function backupLedger(){
+ if(!isManager())return;
+ const btn=$('downloadLedgerBackup'),e=epoch;btn.disabled=true;btn.textContent='Preparing verified backup…';
+ try{
+  const first=requireLedger(await main().get({source:'server'})),ledger=Object.fromEntries(ledgerKeys.map(k=>[k,first[k]||[]]));
+  const safeSettings={};for(const k of ['mainCapital','pettyCashTarget'])if(typeof first.settings?.[k]==='number'&&Number.isFinite(first.settings[k]))safeSettings[k]=first.settings[k];
+  const photos={};const ids=[...new Set(ledger.stocks.map(x=>x.photoId).filter(x=>typeof x==='string'&&SanMawPhotos.validId(x)))];
+  // Fetch referenced photographs in batches and fail rather than deliver a silently incomplete backup.
+  for(let i=0;i<ids.length;i+=10)await Promise.all(ids.slice(i,i+10).map(async id=>{
+    const snap=await store.doc('sanmaw_stock_photos/'+id).get({source:'server'});
+    if(!snap.exists||!SanMawPhotos.validPhoto(snap.data().jpeg))throw Error('A referenced product photo could not be backed up.');
+    photos[id]=snap.data().jpeg;
+  }));
+  const latest=requireLedger(await main().get({source:'server'}));
+  if(JSON.stringify(first)!==JSON.stringify(latest)||e!==epoch||!isManager())throw Error('POS changed during backup; retry after the current save.');
+  const bundle={schema:'san-maw-ledger-backup-v1',createdAt:new Date().toISOString(),businessDate:today(),ledger,financialSettings:safeSettings,photos,counts:Object.fromEntries(ledgerKeys.map(k=>[k,ledger[k].length]))};
+  const blob=new Blob([JSON.stringify(bundle)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');
+  a.href=url;a.download='San-Maw-POS-Backup-'+bundle.businessDate+'-'+bundle.createdAt.slice(11,19).replaceAll(':','')+'Z.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  status('Verified POS backup downloaded. Keep it in a private folder.');
+ }catch(err){if(e===epoch)status('Backup failed: '+String(err.message||err));}
+ finally{btn.disabled=false;btn.textContent='Download data backup';}
+}
+$('downloadLedgerBackup').onclick=backupLedger;
+
 const terminalStatus=s=>s==='accepted'||s==='rejected';
 async function dismissOwnProcessed(collection,docId,button){
  if(!role||isManager()||!await requireSession())return;
@@ -263,7 +293,7 @@ async function resolveEntry(id,accept,button){
  try{await store.runTransaction(async tx=>{
   const row=requireData(await tx.get(ref));if(row.status!=='pending')throw Error('Already processed.');
   if(!accept){tx.update(ref,{status:'rejected',processedBy:uid,processedAt:serverTime(),reason:'Rejected by manager'});return;}
-  const raw=requireData(await tx.get(main())), recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,'staff',row.action,staffInput(row.action,row.payload,id),recordId);
+  const raw=requireLedger(await tx.get(main())), recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,'staff',row.action,staffInput(row.action,row.payload,id),recordId);
   storePhoto(tx,row.action,row.payload,id);tx.set(main(),next);publish(tx,next);tx.update(ref,{status:'accepted',processedBy:uid,processedAt:serverTime(),recordId});
  });status('Submission processed.');await refresh();showFields();}catch(err){status('Could not process: '+String(err.message||'Unknown error'));}finally{button.disabled=false;}
 }
@@ -274,7 +304,7 @@ async function resolveStockRequest(id,approve,button){
   await store.runTransaction(async tx=>{
    const row=requireData(await tx.get(ref));if(row.status!=='pending'||!stockChange(row.action))throw Error('Already processed or invalid stock request.');
    if(approve){
-    const raw=requireData(await tx.get(main())),idx=raw.stocks.findIndex(s=>s.sku===row.payload.targetSku);
+    const raw=requireLedger(await tx.get(main())),idx=raw.stocks.findIndex(s=>s.sku===row.payload.targetSku);
     const photoId='req_'+id.replace(/[^A-Za-z0-9_-]/g,'').slice(-70);
     const next=SanMawCore.applyStockChange(raw,'gm',row.action,row.payload,photoId);
     if(row.payload.jpeg){
@@ -290,7 +320,7 @@ async function resolveStockRequest(id,approve,button){
  }catch(err){if(e===epoch){status('Could not process stock request: '+String(err.message||'Unknown error'));}}
  finally{button.disabled=false;}
 }
-$('publishView').onclick=async()=>{if(!isManager())return;try{await store.runTransaction(async tx=>{const raw=requireData(await tx.get(main()));publish(tx,raw);});status('Staff view published.');await refresh();}catch(err){status('Refresh staff view failed.');}};
+$('publishView').onclick=async()=>{if(!isManager())return;try{await store.runTransaction(async tx=>{const raw=requireLedger(await tx.get(main()));publish(tx,raw);});status('Staff view published.');await refresh();}catch(err){status('Refresh staff view failed.');}};
 function field(name,label,{type='text',value='',options,optional=false}={}){const l=make('label',label), x=make(options?'select':'input');x.name=name;x.required=!optional;if(options){for(const o of options){const opt=make('option',typeof o==='object'?o.label:o);opt.value=typeof o==='object'?o.value:o;x.append(opt);}}else{x.type=type;x.value=value;if(type==='number'){x.min='0'; x.step='any';}}l.append(x);return l;}
 function showFields(){const a=$('action').value,root=$('fields');root.replaceChildren();if(!data)return;const append=(n,l,o)=>root.append(field(n,l,o));const d=()=>({type:'date',value:today()});const n=()=>({type:'number'});$('entryTitle').textContent=a==='stock_edit'?'Edit product / Stock ပြင်ရန်':a==='stock_delete'?'Delete product / Stock ဖျက်ရန်':'စာရင်းအသစ်သွင်းရန်';
  $('entryHint').textContent=isManager()?'Changes save directly to POS. Stock edits/deletes are audited; sold products cannot be deleted.':stockChange(a)?'Changes require GM / Admin review before updating the confirmed POS.':'New records require GM review before updating the confirmed POS.';
@@ -315,7 +345,7 @@ try{
   const id=uid+'_'+requestId, receipt=store.doc('sanmaw_gm_stock_actions/'+id);
   await store.runTransaction(async tx=>{
    const prior=await tx.get(receipt);if(prior.exists){if(prior.data().action!==action||prior.data().payload.targetSku!==input.targetSku)throw Error('Request ID mismatch.');return;}
-   const raw=requireData(await tx.get(main())),idx=raw.stocks.findIndex(s=>s.sku===input.targetSku),photoId='gm_'+requestId;
+   const raw=requireLedger(await tx.get(main())),idx=raw.stocks.findIndex(s=>s.sku===input.targetSku),photoId='gm_'+requestId;
    const next=SanMawCore.applyDirectStockChange(raw,'gm',action,input,photoId);
    if(input.jpeg){if(!SanMawPhotos.validPhoto(input.jpeg)||!SanMawPhotos.validId(photoId))throw Error('Invalid product photo.');tx.set(store.doc('sanmaw_stock_photos/'+photoId),{jpeg:input.jpeg,updatedAt:serverTime()});}
    next.lastGmStockAction={id,index:idx,action};
@@ -325,7 +355,7 @@ try{
  }else if(isManager()){
   // An idempotency marker is stored in the same transaction as canonical data; retries cannot duplicate a sale.
   const receipt=store.doc('sanmaw_manager_receipts/'+uid+'_'+requestId);
-  await store.runTransaction(async tx=>{const r=await tx.get(receipt);if(r.exists){if(r.data().action!==action)throw Error('Request ID mismatch.');return;}const raw=requireData(await tx.get(main())),recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,role,action,staffInput(action,input,requestId),recordId);storePhoto(tx,action,input,requestId);tx.set(main(),next);publish(tx,next);tx.set(receipt,{actorUid:uid,action,recordId,createdAt:serverTime()});});
+  await store.runTransaction(async tx=>{const r=await tx.get(receipt);if(r.exists){if(r.data().action!==action)throw Error('Request ID mismatch.');return;}const raw=requireLedger(await tx.get(main())),recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,role,action,staffInput(action,input,requestId),recordId);storePhoto(tx,action,input,requestId);tx.set(main(),next);publish(tx,next);tx.set(receipt,{actorUid:uid,action,recordId,createdAt:serverTime()});});
   $('recordStatus').textContent='Confirmed and saved to POS.';
  }else{
   const ref=(stockChange(action)?stockApprovals():entries()).doc(uid+'_'+requestId);await store.runTransaction(async tx=>{const existing=await tx.get(ref);if(existing.exists){if(existing.data().action!==action)throw Error('Request ID mismatch.');return;}tx.set(ref,{actorUid:uid,action,payload:input,status:'pending',submittedAt:serverTime()});});

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.19)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.20)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -117,7 +117,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.19)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.20)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -306,6 +306,7 @@
 <aside id="adminSidebar" class="admin-only hidden" aria-label="Admin POS navigation"><div class="admin-sidebar-label">WORKSPACE</div><button type="button" data-admin-tab="dashboard" onclick="switchTab('dashboard'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 3a8 8 0 0 1 6 6h-6z"/></svg><span>Dashboard</span></button><button type="button" data-admin-tab="stock" onclick="switchTab('stock'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg><span>စတော့ / Stock</span></button><button type="button" data-admin-tab="sales" onclick="switchTab('sales'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l3 11h11l2-7H7"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>အရောင်း / Sales</span></button><button type="button" data-admin-tab="expenses" onclick="switchTab('expenses'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h4"/></svg><span>အသုံးစရိတ်</span></button><button type="button" data-admin-tab="purchases" onclick="switchTab('purchases'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l1 12H3L4 8ZM9 8V6a3 3 0 0 1 6 0v2M12 11v6m-2-2 2 2 2-2"/></svg><span>ကုန်ဝယ်</span></button><button type="button" data-admin-tab="delivery" onclick="switchTab('delivery'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="12" height="12" rx="1"/><path d="M15 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>ပို့ဆောင်မှု</span></button><button type="button" data-admin-tab="suppliers" onclick="switchTab('suppliers'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="10" cy="10" r="2"/><path d="M7 16a3 3 0 0 1 6 0m3-7h1m-1 3h1"/></svg><span>Supplier</span></button><button type="button" data-admin-tab="workers" onclick="switchTab('workers'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 6a3 3 0 0 1 0 6m2 2a4 4 0 0 1 3 4v2"/></svg><span>Workers / Attendance</span></button><button type="button" data-admin-tab="report" onclick="switchTab('report'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M7 15l5-5 3 3 5-6"/></svg><span>Financial Report</span></button><button type="button" data-admin-tab="approval" onclick="switchTab('approval'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 4V2h6v2M8 12l2 2 5-5M8 17h8"/></svg><span>Approvals</span><span id="sideApprovalCount" class="admin-nav-badge" hidden></span></button><button class="admin-quick-sale" onclick="openSaleModal()"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>New sale</span></button><div class="admin-sidebar-note"><span></span>San Maw POS<small>Admin workspace · Full access</small></div></aside>
 <!-- Main Container -->
 <main class="max-w-7xl mx-auto p-2 sm:p-4 md:p-6 w-full flex-1 space-y-3 sm:space-y-4">
+    <div id="ledgerSafetyBanner" role="status" class="hidden text-xs font-semibold border border-amber-300 rounded-xl bg-amber-50 text-amber-900 p-3">Cloud data မစစ်ဆေးရသေးပါ။ Data အဟောင်းကိုသာ ပြထားပြီး အသစ်သိမ်း၍ မရသေးပါ။</div>
 
     <!-- DASHBOARD TAB (Mobile Compact & Responsive Design) -->
     <section id="section-dashboard" class="space-y-3 hidden admin-only">
@@ -1345,10 +1346,11 @@
         document.getElementById('pinConfirmModal').classList.remove('hidden');
     }
 
-    function confirmAndSavePins() {
+    async function confirmAndSavePins() {
+        if(!ownerWriteReady())return;
         db.settings.adminPin = tempPendingAdminPin;
 
-        saveData();
+        if(!await saveData())return;
         closeModal('pinConfirmModal');
         showToast("Admin PIN ကို Cloud DB တွင် အောင်မြင်စွာ သိမ်းဆည်းပြီးပါပြီ။", "success");
     }
@@ -1466,13 +1468,14 @@
 }
     let stopFirestoreListener = null;
     let lastOwnerSnapshot = null;
+    let lastVerifiedLedger = null;
     let ownerSaveBusy = false;
     let adminSessionExpiry = 0;
     function clearOwnerSession() {
         secureStockApprovalCount=0;
         document.getElementById('secureStockApprovalList')?.replaceChildren();
         if(stopFirestoreListener){stopFirestoreListener();stopFirestoreListener=null;}
-        lastOwnerSnapshot=null;adminSessionExpiry=0;currentRole='Staff';isCloudSynced=false;SanMawPhotos.clear();document.body.dataset.posRole='Staff';document.getElementById('adminSidebar')?.classList.add('hidden');document.getElementById('adminBottomNav')?.classList.add('hidden');
+        lastOwnerSnapshot=null;lastVerifiedLedger=null;ledgerSafety('');adminSessionExpiry=0;currentRole='Staff';isCloudSynced=false;SanMawPhotos.clear();document.body.dataset.posRole='Staff';document.getElementById('adminSidebar')?.classList.add('hidden');document.getElementById('adminBottomNav')?.classList.add('hidden');
         db={stocks:[],sales:[],preorders:[],expenses:[],purchases:[],suppliers:[],workers:[],approvals:[],settings:{adminPin:'',staffPin:''}};
         updateSyncIndicator(false);renderAll();
     }
@@ -1487,43 +1490,51 @@
         if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stableJson(value[k])).join(',') + '}';
         return JSON.stringify(value);
     }
+    const ledgerArrayKeys=['stocks','sales','preorders','expenses','purchases','suppliers','workers','approvals'];
+    function validateLedgerShape(raw,previous=null){
+        if(!raw||typeof raw!=='object'||!Array.isArray(raw.stocks)||!Array.isArray(raw.sales))return false;
+        for(const key of ledgerArrayKeys){
+            if(Object.hasOwn(raw,key)&&!Array.isArray(raw[key]))return false;
+            if(previous&&Array.isArray(previous[key])&&!Array.isArray(raw[key]))return false;
+        }
+        return true;
+    }
+    function ledgerSafety(message){
+        const banner=document.getElementById('ledgerSafetyBanner');
+        if(banner){banner.textContent=message||'';banner.classList.toggle('hidden',!message);}
+    }
+    function ownerWriteReady(){
+        if(currentRole==='Admin'&&dbFirestore&&lastOwnerSnapshot&&isCloudSynced&&!ownerSaveBusy)return true;
+        showToast('Cloud data not confirmed or another save is running. Wait for sync before entering data.','error');
+        return false;
+    }
     function attachFirestoreListener() {
         if (stopFirestoreListener) stopFirestoreListener();
         const docRef = dbFirestore.collection('sanmaw_furniture_store').doc('main_data');
-
-        stopFirestoreListener = docRef.onSnapshot((docSnap) => {
-            if (docSnap.exists) {
-                const cloudData = docSnap.data();
-                lastOwnerSnapshot = stableJson(cloudData);
-                if (cloudData && typeof cloudData === 'object') {
-                    db.stocks = cloudData.stocks || [];
-                    db.sales = cloudData.sales || [];
-                    db.preorders = cloudData.preorders || [];
-                    db.expenses = cloudData.expenses || [];
-                    db.purchases = cloudData.purchases || [];
-                    db.suppliers = cloudData.suppliers || [];
-                    db.workers = cloudData.workers || [];
-                    db.approvals = cloudData.approvals || [];
-
-                    if (cloudData.settings) {
-                        db.settings = { ...db.settings, ...cloudData.settings };
-                    }
-                    // No default PIN fallback; the owner must set it securely.
-                }
-                isCloudSynced = true;
-                updateSyncIndicator(true);
-                renderAll();
-            } else {
-                docRef.set(db).then(() => {
-                    isCloudSynced = true;
-                    updateSyncIndicator(true);
-                    renderAll();
-                });
+        stopFirestoreListener = docRef.onSnapshot({includeMetadataChanges:true},(docSnap) => {
+            // Never treat offline cache or an optimistic local write as verified server data.
+            if(docSnap.metadata?.fromCache||docSnap.metadata?.hasPendingWrites){
+                lastOwnerSnapshot=null;isCloudSynced=false;updateSyncIndicator(false);
+                ledgerSafety('Cloud sync pending. Last confirmed data remains visible; saves blocked until server confirms.');
+                return;
             }
-        }, (error) => {
-            console.warn("Firestore listener error:", error);
-            isCloudSynced = false;
-            updateSyncIndicator(false);
+            const cloudData=docSnap.exists?docSnap.data():null;
+            let previous=null;
+            try{previous=lastVerifiedLedger?JSON.parse(lastVerifiedLedger):null;}catch{}
+            if(!validateLedgerShape(cloudData,previous)){
+                // Missing/corrupt document is NOT permission to initialize/overwrite the business.
+                lastOwnerSnapshot=null;isCloudSynced=false;updateSyncIndicator(false);
+                ledgerSafety('Database record missing or invalid. Data was not reset. Saves blocked; contact Admin.');
+                return;
+            }
+            lastOwnerSnapshot=stableJson(cloudData);lastVerifiedLedger=lastOwnerSnapshot;
+            for(const key of ledgerArrayKeys) db[key]=cloudData[key]||[];
+            if(cloudData.settings)db.settings={...db.settings,...cloudData.settings};
+            isCloudSynced=true;updateSyncIndicator(true);ledgerSafety('');renderAll();
+        },(error)=>{
+            console.warn("Firestore listener error:",error);
+            lastOwnerSnapshot=null;isCloudSynced=false;updateSyncIndicator(false);
+            ledgerSafety('Cloud connection unavailable. Last confirmed data remains visible; saves blocked.');
         });
     }
 
@@ -1541,34 +1552,43 @@
     }
 
     function saveData(photoWrite = null) {
-        if (!dbFirestore || currentRole !== 'Admin' || !lastOwnerSnapshot || ownerSaveBusy) {
+        if (!dbFirestore || currentRole !== 'Admin' || !lastOwnerSnapshot || !isCloudSynced || ownerSaveBusy) {
             showToast('Cloud record not ready or another save is pending. Verify and retry.', 'error');
             return Promise.resolve(false);
         }
         const expected = lastOwnerSnapshot;
         const next = JSON.parse(JSON.stringify(db));
+        const expectedLedger=JSON.parse(expected);
+        // No normal POS operation deletes more than one existing row from any ledger list.
+        if(!validateLedgerShape(next,expectedLedger)||ledgerArrayKeys.some(k=>Array.isArray(expectedLedger[k])&&expectedLedger[k].length-next[k].length>1)){
+            for(const k of ledgerArrayKeys)db[k]=expectedLedger[k]||[];
+            db.settings={adminPin:'',staffPin:'',...(expectedLedger.settings||{})};
+            renderAll();showToast('Unsafe bulk overwrite blocked. Reopen POS and verify data.','error');
+            return Promise.resolve(false);
+        }
         const ref = dbFirestore.collection('sanmaw_furniture_store').doc('main_data');
         ownerSaveBusy = true;
         const savePromise = dbFirestore.runTransaction(async tx => {
             const latest = await tx.get(ref);
             if (!latest.exists || stableJson(latest.data()) !== expected) throw new Error('pos-conflict');
             if (photoWrite) { const photoRef=dbFirestore.doc('sanmaw_stock_photos/'+photoWrite.id); if(photoWrite.remove) tx.delete(photoRef); else tx.set(photoRef,{jpeg:photoWrite.jpeg,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}); }
-            tx.set(ref,next);
-            tx.set(dbFirestore.doc('sanmaw_staff_view/current'), {...SanMawCore.staffView(next,new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon'}).format(new Date())),publishedAt:firebase.firestore.FieldValue.serverTimestamp()});
-        }).then(() => { if(photoWrite) SanMawPhotos.invalidate(photoWrite.id); updateSyncIndicator(true); showToast('Cloud save confirmed.', 'success'); return true; })
+            const merged={...latest.data(),...next,settings:{...(latest.data().settings||{}),...next.settings}};
+            tx.set(ref,merged);
+            tx.set(dbFirestore.doc('sanmaw_staff_view/current'), {...SanMawCore.staffView(merged,new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon'}).format(new Date())),publishedAt:firebase.firestore.FieldValue.serverTimestamp()});
+        }).then(() => { if(photoWrite) SanMawPhotos.invalidate(photoWrite.id); updateSyncIndicator(!!lastOwnerSnapshot&&isCloudSynced); showToast('Cloud save confirmed.', 'success'); return true; })
         .catch(() => {
             if (currentRole === 'Admin') {
                 // Restore the last verified view immediately when no fresher
                 // listener snapshot has arrived. The outcome may be uncertain,
                 // so block subsequent saves until the new listener loads.
-                if (lastOwnerSnapshot === expected) {
+                if (lastVerifiedLedger === expected) {
                     const verified = JSON.parse(expected);
                     for (const key of ['stocks','sales','preorders','expenses','purchases','suppliers','workers','approvals']) db[key] = verified[key] || [];
-                    if (verified.settings) db.settings = {...db.settings,...verified.settings};
+                    db.settings={adminPin:'',staffPin:'',...(verified.settings||{})};
                     renderAll();
                 }
-                lastOwnerSnapshot = null;
-                updateSyncIndicator(false);
+                lastOwnerSnapshot = null;isCloudSynced=false;
+                updateSyncIndicator(false);ledgerSafety('Save not confirmed. Waiting for a verified server snapshot.');
                 showToast('Save not confirmed. Reloading latest data; re-enter only after checking.', 'error');
                 attachFirestoreListener();
             }
@@ -2116,7 +2136,7 @@
     }
 
     async function saveStock() {
-        if(currentRole!=='Admin'||stockPhotoBusy||ownerSaveBusy||!lastOwnerSnapshot){showToast('Admin Mode and live cloud sync required.', 'error');return;}
+        if(currentRole!=='Admin'||stockPhotoBusy||ownerSaveBusy||!lastOwnerSnapshot||!isCloudSynced){showToast('Admin Mode and live cloud sync required.', 'error');return;}
         let index=document.getElementById('editStockIndex').value;
         if(index!==''){
             const matches=db.stocks.map((st,i)=>st.sku===stockEditTarget?.sku?i:-1).filter(i=>i>=0);
@@ -2140,7 +2160,8 @@
         finally{btn.disabled=false;}
     }
 
-    function deleteStock(index) {
+    async function deleteStock(index) {
+        if(!ownerWriteReady())return;
         let st = db.stocks[index];
        if (currentRole === 'Admin') {
             if(!st)return;
@@ -2148,7 +2169,7 @@
             if (!confirm('ဖျက်မည့် Stock: '+String(st.name)+' ('+String(st.sku)+')။ ဖျက်ရန် အတည်ပြုပါ။')) return;
             try{const next=SanMawCore.applyStockChange(db,'admin','stock_delete',{targetSku:st.sku,before:SanMawCore.stockFingerprint(st)});db.stocks=next.stocks;db.sales=next.sales;}
             catch(err){showToast('Stock ဖျက်၍မရပါ: '+err.message,'error');return;}
-            saveData();
+            if(!await saveData())return;
             renderAll();
             showToast("Stock စာရင်းမှ ဖယ်ရှားထားပါသည်။ အရောင်းမှတ်တမ်း မဖျက်ပါ။", "success");
         } else {
@@ -2165,7 +2186,7 @@
                 detail: `စတော့ဖျက်ရန်: ${st.name} (SKU: ${st.sku})`,
                 actionType: 'Delete Stock'
             });
-            saveData();
+            if(!await saveData())return;
             renderStocks();
             showToast("Admin ထံသို့ စတော့ဖျက်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
         }
@@ -2540,7 +2561,7 @@
 
     async function saveSale() {
         if (!saleFormIsCurrent()) return;
-        if (currentRole === 'Admin' && (ownerSaveBusy || !lastOwnerSnapshot)) {
+        if (currentRole === 'Admin' && (ownerSaveBusy || !lastOwnerSnapshot || !isCloudSynced)) {
             showToast('Cloud record not ready or another save is pending. Verify and retry.', 'error');
             return;
         }
@@ -2660,7 +2681,7 @@
                     newData: saleObj,
                     actionType: 'Edit Sale'
                 });
-                saveData();
+                if(!await saveData())return;
                 closeModal('saleModal');
                 renderSales();
                 showToast("Admin ထံသို့ အရောင်းပြင်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
@@ -2844,7 +2865,9 @@
         });
     }
 
-    function deleteSale(index) {
+    async function deleteSale(index) {
+        if(!ownerWriteReady())return;
+        if(!db.sales[index]||!confirm('Confirm deletion of this one record?'))return;
         let s = db.sales[index];
         if (currentRole === 'Admin') {
             getNormalizedSaleItems(s).forEach(it => {
@@ -2853,7 +2876,7 @@
                 }
             });
             db.sales.splice(index, 1);
-            saveData();
+            if(!await saveData())return;
             renderAll();
             showToast("အရောင်းမှတ်တမ်း ဖယ်ရှားပြီး စတော့အရေအတွက် ပြန်လည်ဖြည့်တင်းပြီးပါပြီ။", "success");
         } else {
@@ -2870,7 +2893,7 @@
                 detail: `အရောင်းဖျက်ရန်: ${s.itemName} (စုစုပေါင်း ${s.qty} ခု)`,
                 actionType: 'Delete Sale'
             });
-            saveData();
+            if(!await saveData())return;
             renderSales();
             showToast("Admin ထံသို့ အရောင်းဖျက်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
         }
@@ -2898,7 +2921,8 @@
         document.getElementById('expenseModal').classList.remove('hidden');
     }
 
-    function saveExpense() {
+    async function saveExpense() {
+        if(!ownerWriteReady())return;
         let index = document.getElementById('editExpenseIndex').value;
         let title = document.getElementById('expTitle').value.trim();
         let category = document.getElementById('expCategory').value;
@@ -2915,15 +2939,15 @@
 
         if (index === '') {
             db.expenses.push(expObj);
-            showToast("ဆိုင်သုံးစရိတ် မှတ်တမ်းတင်ပြီးပါပြီ။", "success");
-            saveData();
+
+            if(!await saveData())return;
             closeModal('expenseModal');
             renderAll();
         } else {
             if (currentRole === 'Admin') {
                 db.expenses[index] = expObj;
-                showToast("ဆိုင်သုံးစရိတ် ပြင်ဆင်ပြီးပါပြီ။", "success");
-                saveData();
+
+                if(!await saveData())return;
                 closeModal('expenseModal');
                 renderAll();
             } else {
@@ -2937,10 +2961,10 @@
                     newData: expObj,
                     actionType: 'Edit Expense'
                 });
-                saveData();
+                if(!await saveData())return;
                 closeModal('expenseModal');
                 renderExpenses();
-                showToast("Admin ထံသို့ ဆိုင်သုံးစရိတ်ပြင်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
+
             }
         }
     }
@@ -3012,12 +3036,14 @@
         });
     }
 
-    function deleteExpense(index) {
+    async function deleteExpense(index) {
+        if(!ownerWriteReady())return;
+        if(!db.expenses[index]||!confirm('Confirm deletion of this one record?'))return;
         let ex = db.expenses[index];
         if (currentRole === 'Admin') {
 
             db.expenses.splice(index, 1);
-            saveData();
+            if(!await saveData())return;
             renderAll();
             showToast("ဆိုင်သုံးစရိတ် ဖျက်ပြီးပါပြီ။", "success");
         } else {
@@ -3034,7 +3060,7 @@
                 detail: `ဆိုင်သုံးစရိတ်ဖျက်ရန်: ${ex.title} (${Number(ex.amount).toLocaleString()} Ks)`,
                 actionType: 'Delete Expense'
             });
-            saveData();
+            if(!await saveData())return;
             renderExpenses();
             showToast("Admin ထံသို့ ဆိုင်သုံးစရိတ်ဖျက်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
         }
@@ -3046,11 +3072,12 @@
         document.getElementById('pettyCashTargetModal').classList.remove('hidden');
     }
 
-    function savePettyCashTarget() {
+    async function savePettyCashTarget() {
+        if(!ownerWriteReady())return;
         let val = parseFloat(document.getElementById('inputPettyTarget').value);
         if (!isNaN(val) && val >= 0) {
             db.settings.pettyCashTarget = val;
-            saveData();
+            if(!await saveData())return;
             closeModal('pettyCashTargetModal');
             renderAll();
             showToast("Petty Cash Target အောင်မြင်စွာ ပြင်ဆင်ပြီးပါပြီ။", "success");
@@ -3065,11 +3092,12 @@
         document.getElementById('mainCapitalModal').classList.remove('hidden');
     }
 
-    function saveMainCapital() {
+    async function saveMainCapital() {
+        if(!ownerWriteReady())return;
         let val = parseFloat(document.getElementById('inputMainCapital').value);
         if (!isNaN(val) && val >= 0) {
             db.settings.mainCapital = val;
-            saveData();
+            if(!await saveData())return;
             closeModal('mainCapitalModal');
             renderAll();
             showToast("Main Capital အောင်မြင်စွာ ပြင်ဆင်ပြီးပါပြီ။", "success");
@@ -3104,7 +3132,8 @@
         document.getElementById('purchaseModal').classList.remove('hidden');
     }
 
-    function savePurchase() {
+    async function savePurchase() {
+        if(!ownerWriteReady())return;
         if (currentRole !== 'Admin') return;
         let index = document.getElementById('editPurchaseIndex').value;
         let title = document.getElementById('purchTitle').value.trim();
@@ -3122,13 +3151,13 @@
 
         if (index === '') {
             db.purchases.push(purchObj);
-            showToast("ကုန်ဝယ်စရိတ် အောင်မြင်စွာ သိမ်းဆည်းပြီးပါပြီ။", "success");
+
         } else {
             db.purchases[index] = purchObj;
-            showToast("ကုန်ဝယ်စရိတ် ပြင်ဆင်ပြီးပါပြီ။", "success");
+
         }
 
-        saveData();
+        if(!await saveData())return;
         closeModal('purchaseModal');
         renderAll();
     }
@@ -3194,10 +3223,12 @@
         });
     }
 
-    function deletePurchase(index) {
+    async function deletePurchase(index) {
+        if(!ownerWriteReady())return;
+        if(!db.purchases[index]||!confirm('Confirm deletion of this one record?'))return;
         if (currentRole !== 'Admin') return;
         db.purchases.splice(index, 1);
-        saveData();
+        if(!await saveData())return;
         renderAll();
         showToast("ကုန်ဝယ်စရိတ် ဖျက်ပြီးပါပြီ။", "success");
     }
@@ -3243,7 +3274,8 @@
         document.getElementById('preorderModal').classList.remove('hidden');
     }
 
-    function savePreorder() {
+    async function savePreorder() {
+        if(!ownerWriteReady())return;
         let index = document.getElementById('editPreorderIndex').value;
         let custName = document.getElementById('preCustName').value.trim();
         let phone = document.getElementById('preCustPhone').value.trim();
@@ -3275,15 +3307,15 @@
 
         if (index === '') {
             db.preorders.push(preorderObj);
-            showToast("Deli List အသစ် သိမ်းဆည်းပြီးပါပြီ။", "success");
-            saveData();
+
+            if(!await saveData())return;
             closeModal('preorderModal');
             renderAll();
         } else {
             if (currentRole === 'Admin') {
                 db.preorders[index] = preorderObj;
-                showToast("Deli List ပြင်ဆင်ပြီးပါပြီ။", "success");
-                saveData();
+
+                if(!await saveData())return;
                 closeModal('preorderModal');
                 renderAll();
             } else {
@@ -3297,19 +3329,20 @@
                     newData: preorderObj,
                     actionType: 'Edit Deli'
                 });
-                saveData();
+                if(!await saveData())return;
                 closeModal('preorderModal');
                 renderPreorders();
-                showToast("Admin ထံသို့ Deli List ပြင်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
+
             }
         }
     }
 
-    function togglePreorderArrival(index) {
+    async function togglePreorderArrival(index) {
+        if(!ownerWriteReady())return;
         let p = db.preorders[index];
         if (!p) return;
         p.isArrived = !p.isArrived;
-        saveData();
+        if(!await saveData())return;
         renderPreorders();
         showToast(p.isArrived ? "Deli ပစ္စည်း ပို့ဆောင်ပြီးကြောင်း မှတ်တမ်းတင်ပြီးပါပြီ။" : "Deli အခြေအနေ ပြန်ပြောင်းလိုက်ပါပြီ။", "success");
     }
@@ -3359,7 +3392,8 @@
         }, 1000);
     }
 
-    function executeFinalPreorderComplete() {
+    async function executeFinalPreorderComplete() {
+        if(!ownerWriteReady())return;
         if (activeCompletePreorderIdx === null || activeCompletePreorderIdx === undefined) return;
         let p = db.preorders[activeCompletePreorderIdx];
         if (!p) return;
@@ -3369,8 +3403,8 @@
         p.remaining = 0;
         p.isCompleted = true;
 
+        if(!await saveData())return;
         closeModal('preorderCompleteModal');
-        saveData();
         renderAll();
         showToast(`Deli ပို့ဆောင်မှု အပြီးသတ်ခြင်း အောင်မြင်ပါသည်။ ပြီးစီးသွားသော မှတ်တမ်းသို့ ပို့ဆောင်ပြီးပါပြီ။`, "success");
         activeCompletePreorderIdx = null;
@@ -3417,7 +3451,8 @@
         document.getElementById('completedHistoryModal').classList.remove('hidden');
     }
 
-    function deleteCompletedPreorder(index) {
+    async function deleteCompletedPreorder(index) {
+        if(!ownerWriteReady())return;
         if (currentRole !== 'Admin') {
             showToast("ဤလုပ်ဆောင်ချက်သည် Admin သီးသန့် ဖြစ်ပါသည်။", "error");
             return;
@@ -3431,17 +3466,19 @@
         p.isCompleted = false;
         delete p._originalDeposit;
 
-        saveData();
+        if(!await saveData())return;
         renderAll();
         openCompletedHistoryModal();
         showToast("Completed Deli ကို ဖျက်ပြီး မူလအခြေအနေသို့ ပြန်လည် ထည့်သွင်းပြီးပါပြီ။", "success");
     }
 
-    function deletePreorder(index) {
+    async function deletePreorder(index) {
+        if(!ownerWriteReady())return;
+        if(!db.preorders[index]||!confirm('Confirm deletion of this one record?'))return;
         let p = db.preorders[index];
         if (currentRole === 'Admin') {
             db.preorders.splice(index, 1);
-            saveData();
+            if(!await saveData())return;
             renderAll();
             showToast("Deli စာရင်း ဖျက်ပြီးပါပြီ။", "success");
         } else {
@@ -3458,7 +3495,7 @@
                 detail: `Deli စာရင်းဖျက်ရန်: ${p.custName} (${p.where || p.location || '-'})`,
                 actionType: 'Delete Deli'
             });
-            saveData();
+            if(!await saveData())return;
             renderPreorders();
             showToast("Admin ထံသို့ Deli စာရင်းဖျက်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
         }
@@ -3551,7 +3588,8 @@
         document.getElementById('supplierModal').classList.remove('hidden');
     }
 
-    function saveSupplier() {
+    async function saveSupplier() {
+        if(!ownerWriteReady())return;
         if (currentRole !== 'Admin') return;
         let index = document.getElementById('editSupplierIndex').value;
         let name = document.getElementById('suppName').value.trim();
@@ -3566,13 +3604,13 @@
 
         if (index === '') {
             db.suppliers.push(suppObj);
-            showToast("Supplier အသစ် သိမ်းဆည်းပြီးပါပြီ။", "success");
+
         } else {
             db.suppliers[index] = suppObj;
-            showToast("Supplier ပြင်ဆင်ပြီးပါပြီ။", "success");
+
         }
 
-        saveData();
+        if(!await saveData())return;
         closeModal('supplierModal');
         renderAll();
     }
@@ -3610,7 +3648,8 @@
         document.getElementById('workerModal').classList.remove('hidden');
     }
 
-    function saveWorker() {
+    async function saveWorker() {
+        if(!ownerWriteReady())return;
         if (currentRole !== 'Admin') return;
         let name = document.getElementById('workerName').value.trim();
         let role = document.getElementById('workerRole').value.trim();
@@ -3627,7 +3666,7 @@
             attendance: {}
         });
 
-        saveData();
+        if(!await saveData())return;
         closeModal('workerModal');
         renderWorkers();
         showToast("ဝန်ထမ်းအသစ် ထည့်သွင်းပြီးပါပြီ။", "success");
@@ -3674,10 +3713,11 @@
         });
     }
 
-    function setAttendance(workerIdx, dateStr, status) {
+    async function setAttendance(workerIdx, dateStr, status) {
+        if(!ownerWriteReady())return;
         if (!db.workers[workerIdx].attendance) db.workers[workerIdx].attendance = {};
         db.workers[workerIdx].attendance[dateStr] = status;
-        saveData();
+        if(!await saveData())return;
         renderWorkers();
         showToast("တက်ရောက်မှု မှတ်တမ်းတင်ပြီးပါပြီ။", "success");
     }
@@ -3714,7 +3754,8 @@
         });
     }
 
-    function approveAction(index) {
+    async function approveAction(index) {
+        if(!ownerWriteReady())return;
         if (currentRole !== 'Admin') return;
         let app = db.approvals[index];
 
@@ -3772,15 +3813,16 @@
         }
 
         db.approvals.splice(index, 1);
-        saveData();
+        if(!await saveData())return;
         renderAll();
         showToast("တောင်းဆိုချက်ကို အောင်မြင်စွာ အတည်ပြုပြီးပါပြီ။", "success");
     }
 
-    function rejectAction(index) {
+    async function rejectAction(index) {
+        if(!ownerWriteReady())return;
         if (currentRole !== 'Admin') return;
         db.approvals.splice(index, 1);
-        saveData();
+        if(!await saveData())return;
         renderAll();
         showToast("တောင်းဆိုချက်ကို ပယ်ချလိုက်ပါပြီ။", "success");
     }
