@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function roleIs(name) {
+      return signed() && exists(/databases/$(database)/documents/sanmaw_roles/$(request.auth.uid)) && get(/databases/$(database)/documents/sanmaw_roles/$(request.auth.uid)).data.role == name;
+    }
+    function admin() { return roleIs('admin'); }
+    function gm() { return roleIs('gm'); }
+    function manager() { return admin() || gm(); }
+    function staff() { return roleIs('staff'); }
+    function str(v, n) { return v is string && v.size() <= n; }
+    function nonempty(v,n) { return str(v,n) && v.size() > 0; }
+    function positive(v) { return v is number && v > 0 && v <= 1000000000000; }
+    function nonneg(v) { return v is number && v >= 0 && v <= 1000000000000; }
+    function qty(v) { return v is int && v > 0 && v <= 1000000; }
+    function day(v) { return str(v,10) && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function pay(v) { return v in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']; }
+    function payloadValid(a,p) {
+      return p is map && (
+        (a == 'stock' && p.keys().hasOnly(['sku','name','category','qty','salePrice']) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice)) ||
+        (a == 'sale' && p.keys().hasOnly(['sku','qty','unitPrice','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress']) && nonempty(p.sku,80) && qty(p.qty) && positive(p.unitPrice) && day(p.date) && pay(p.paymentType) && p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] && nonneg(p.deposit) && p.deposit <= p.qty*p.unitPrice && str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250)) ||
+        (a == 'expense' && p.keys().hasOnly(['title','category','paymentType','amount','date']) && nonempty(p.title,250) && nonempty(p.category,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
+        (a == 'attendance' && p.keys().hasOnly(['workerId','date','status']) && nonempty(p.workerId,80) && day(p.date) && p.status in ['present','absent','leave']) ||
+        (a == 'delivery' && p.keys().hasOnly(['custName','phone','where','pickupDate','day','note']) && nonempty(p.custName,250) && str(p.phone,80) && nonempty(p.where,250) && day(p.pickupDate) && str(p.day,250) && str(p.note,250))
+      );
+    }
+    // Role assignment through trusted Firebase Console / IAM only. No web client can change its role.
+    match /sanmaw_roles/{uid} {
+      allow get: if signed() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    // Source of truth includes financial data. Staff must never be able to read it.
+    match /sanmaw_furniture_store/main_data {
+      allow get: if manager();
+      allow list: if false;
+      allow create: if admin();
+      allow update: if admin() || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size());
+      allow delete: if false;
+    }
+    // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
+    match /sanmaw_staff_view/current {
+      allow get: if staff() || manager();
+      allow create, update: if manager() && request.resource.data.keys().hasOnly(['role','from','to','stocks','sales','expenses','workers','deliveries','publishedAt']) && request.resource.data.role == 'staff' && request.resource.data.publishedAt == request.time;
+      allow list, delete: if false;
+    }
+    // Staff can submit append-only proposed records, not change canonical stock/costs or other users' submissions.
+    match /sanmaw_staff_entries/{entryId} {
+      allow get: if manager() || (staff() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
+      allow list: if manager() || (staff() && resource.data.actorUid == request.auth.uid);
+
+      allow create: if staff() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && payloadValid(request.resource.data.action,request.resource.data.payload);
+      allow update: if manager() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    match /sanmaw_manager_receipts/{receiptId} {
+      allow get: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$');
+      allow create: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','recordId','createdAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.action in ['sale','stock','expense','attendance','delivery'] && request.resource.data.recordId is int && request.resource.data.createdAt == request.time;
+      allow list,update,delete: if false;
+    }
+    match /{all=**} { allow read, write: if false; }
+  }
+}

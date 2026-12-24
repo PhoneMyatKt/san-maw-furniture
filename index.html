@@ -163,11 +163,12 @@
         </div>
 
         <div class="space-y-3 pt-1">
-            <button onclick="selectStartupRole('Staff')" class="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 py-3.5 px-4 rounded-2xl text-xs font-bold transition flex items-center justify-center space-x-2.5 border border-slate-200 dark:border-slate-700 shadow-sm">
+            <button onclick="location.href='operations.html'" class="w-full py-2 font-bold text-amber-800">Management / Staff submissions</button>
+            <button onclick="signOutAndSwitchAccount()" class="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 py-3.5 px-4 rounded-2xl text-xs font-bold transition flex items-center justify-center space-x-2.5 border border-slate-200 dark:border-slate-700 shadow-sm">
                 <i class="fa-solid fa-user text-amber-800 dark:text-amber-400 text-base"></i>
                 <div class="text-left">
                     <div class="font-bold">ဆိုင်ဝန်ထမ်း (Staff Mode)</div>
-                    <div class="text-[10px] text-slate-500 dark:text-slate-400 font-normal">စတော့ နှင့် စာရင်း ကြည့်ရန်</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 font-normal">Staff account ဖြင့် ဝင်ရန်</div>
                 </div>
             </button>
             <button onclick="promptStartupAdminPin()" class="w-full bg-amber-800 hover:bg-amber-900 text-white py-3.5 px-4 rounded-2xl text-xs font-bold transition flex items-center justify-center space-x-2.5 shadow-lg">
@@ -1205,6 +1206,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
+<script src="pos-core.js"></script>
 <!-- JavaScript Application Logic -->
 <script>
     let currentRole = 'Staff';
@@ -1380,8 +1382,7 @@
         .then((userCredential) => {
             showToast("စနစ်ထဲသို့ အောင်မြင်စွာ ဝင်ရောက်ပြီးပါပြီ။", "success");
             document.getElementById('googleLoginModal').classList.add('hidden');
-            document.getElementById('startupRoleModal').classList.remove('hidden');
-            attachFirestoreListener();
+            // Auth state listener alone selects the account role.
         })
         .catch((error) => {
             console.error("Login Error:", error);
@@ -1391,6 +1392,7 @@
     
     function signOutAndSwitchAccount() {
     if (typeof auth !== 'undefined' && auth) {
+        if (stopFirestoreListener) { stopFirestoreListener(); stopFirestoreListener = null; }
         auth.signOut().then(() => {
             showToast("အကောင့်မှ ထွက်လိုက်ပါပြီ။", "success");
             
@@ -1410,12 +1412,22 @@
         location.reload();
     }
 }
+    let stopFirestoreListener = null;
+    let lastOwnerSnapshot = null;
+    let ownerSaveBusy = false;
+    function stableJson(value) {
+        if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+        if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stableJson(value[k])).join(',') + '}';
+        return JSON.stringify(value);
+    }
     function attachFirestoreListener() {
+        if (stopFirestoreListener) stopFirestoreListener();
         const docRef = dbFirestore.collection('sanmaw_furniture_store').doc('main_data');
 
-        docRef.onSnapshot((docSnap) => {
+        stopFirestoreListener = docRef.onSnapshot((docSnap) => {
             if (docSnap.exists) {
                 const cloudData = docSnap.data();
+                lastOwnerSnapshot = stableJson(cloudData);
                 if (cloudData && typeof cloudData === 'object') {
                     db.stocks = cloudData.stocks || [];
                     db.sales = cloudData.sales || [];
@@ -1429,8 +1441,7 @@
                     if (cloudData.settings) {
                         db.settings = { ...db.settings, ...cloudData.settings };
                     }
-                    if (!db.settings.adminPin) db.settings.adminPin = '0000';
-                    if (!db.settings.staffPin) db.settings.staffPin = '0000';
+                    // No default PIN fallback; the owner must set it securely.
                 }
                 isCloudSynced = true;
                 updateSyncIndicator(true);
@@ -1463,14 +1474,22 @@
     }
 
     function saveData() {
-        if (dbFirestore) {
-            dbFirestore.collection('sanmaw_furniture_store').doc('main_data').set(db).then(() => {
-                updateSyncIndicator(true);
-            }).catch(err => {
-                console.warn("Firestore write error:", err);
-                updateSyncIndicator(false);
-            });
+        if (!dbFirestore || currentRole !== 'Admin' || !lastOwnerSnapshot || ownerSaveBusy) {
+            showToast('Cloud record not ready or another save is pending. Verify and retry.', 'error');
+            return;
         }
+        const expected = lastOwnerSnapshot;
+        const next = JSON.parse(JSON.stringify(db));
+        const ref = dbFirestore.collection('sanmaw_furniture_store').doc('main_data');
+        ownerSaveBusy = true;
+        dbFirestore.runTransaction(async tx => {
+            const latest = await tx.get(ref);
+            if (!latest.exists || stableJson(latest.data()) !== expected) throw new Error('pos-conflict');
+            tx.set(ref,next);
+            tx.set(dbFirestore.doc('sanmaw_staff_view/current'), {...SanMawCore.staffView(next,new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon'}).format(new Date())),publishedAt:firebase.firestore.FieldValue.serverTimestamp()});
+        }).then(() => { updateSyncIndicator(true); showToast('Cloud save confirmed.', 'success'); })
+        .catch(() => { updateSyncIndicator(false); showToast('Save not confirmed. Reloading latest data; re-enter only after checking.', 'error'); attachFirestoreListener(); })
+        .finally(() => { ownerSaveBusy = false; });
         updateApprovalBadge();
     }
 
@@ -3747,10 +3766,21 @@
             // 👇 ဒီနေရာမှာ Auth State ကို စစ်ဆေးမည့် ကုဒ်ကို ထည့်ပါ
             firebase.auth().onAuthStateChanged((user) => {
                 if (user) {
-                    // ✅ အကယ်၍ Login ဝင်ထားပြီးသား ဆိုရင် Google Login Modal ကို ပိတ်ပြီး Role Modal ကို ပြမည်
-                    document.getElementById('googleLoginModal').classList.add('hidden');
-                    document.getElementById('startupRoleModal').classList.remove('hidden');
-                    attachFirestoreListener();
+                    // No data is loaded until the server-issued role is verified.
+                    dbFirestore.collection('sanmaw_roles').doc(user.uid).get().then(result => {
+                        if (auth.currentUser?.uid !== user.uid) return;
+                        const role = result.exists ? result.data().role : null;
+                        if (role === 'gm' || role === 'staff') {
+                            location.replace('./operations.html');
+                        } else if (role === 'admin') {
+                            document.getElementById('googleLoginModal').classList.add('hidden');
+                            document.getElementById('startupRoleModal').classList.remove('hidden');
+                            attachFirestoreListener();
+                        } else {
+                            showToast('Account role not assigned. Contact the owner.', 'error');
+                            signOutAndSwitchAccount();
+                        }
+                    }).catch(() => { showToast('Unable to verify permissions. Please sign in again.', 'error'); signOutAndSwitchAccount(); });
                 } else {
                     // ❌ မဝင်ရသေးဘူးဆိုမှ Google Login Modal ကို ပြမည်
                     document.getElementById('googleLoginModal').classList.remove('hidden');

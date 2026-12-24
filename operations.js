@@ -1,0 +1,84 @@
+'use strict';
+(() => {
+const $=id=>document.getElementById(id), status=m=>$('status').textContent=m;
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const pay=['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking'];
+const fmt=n=>Number(n||0).toLocaleString('en-US')+' Ks';
+const privateKeys=['cogs','totalCogs'];
+let auth,store,role=null,data=null,pending=null,epoch=0;
+const isManager=()=>role==='gm'||role==='admin';
+const main=()=>store.doc('sanmaw_furniture_store/main_data');
+const view=()=>store.doc('sanmaw_staff_view/current');
+const serverTime=()=>firebase.firestore.FieldValue.serverTimestamp();
+const entries=()=>store.collection('sanmaw_staff_entries');
+function publish(tx,canonical){tx.set(view(),{...SanMawCore.staffView(canonical,today()),publishedAt:serverTime()});}
+function requireData(d){if(!d.exists)throw Error('POS database is not initialized.');return d.data();}
+function make(tag,text){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;}
+function table(id,cols,rows){const root=$(id);root.replaceChildren();if(!rows.length){root.append(make('p','မှတ်တမ်းမရှိပါ။'));return;}const t=make('table'),head=make('tr');for(const [label] of cols)head.append(make('th',label));t.append(head);for(const r of rows){const row=make('tr');for(const [,key,fn] of cols)row.append(make('td',String(fn?fn(r[key],r):r[key]??'—')));t.append(row);}root.append(t);}
+function render(){if(!data)return;const gm=isManager(); $('finance').hidden=!gm; if(gm){const f=data.finance; $('financialSummary').textContent=[`Revenue: ${fmt(f.revenue)}`,`COGS: ${fmt(f.cogs)}`,`Gross profit: ${fmt(f.grossProfit)}`,`Expenses: ${fmt(f.expenses)}`,`Net profit: ${fmt(f.netProfit)}`,`Purchases: ${fmt(f.purchases)}`,`Sales with missing cost: ${f.missingCost}`,`Stock with missing cost: ${f.stockCostMissing}`,'POS records only; actuals must be confirmed.'].join('\n');}else{$('financialSummary').textContent='';}
+ table('stocks',[['SKU','sku'],['Name','name'],['Qty','qty'],['Price','salePrice',fmt],...(gm?[['COGS','cogs',fmt]]:[])],data.stocks);
+ table('sales',[['Date','date'],['Item','itemName'],['Qty','qty'],['Total','total',fmt],['Payment','paymentType'],...(gm?[['COGS','totalCogs',fmt]]:[])],data.sales);
+ table('expenses',[['Date','date'],['Title','title'],['Category','category'],['Amount','amount',fmt]],data.expenses);
+ table('workers',[['Worker','name'],['Role','role'],['Attendance','attendance',v=>Object.entries(v||{}).map(([d,s])=>d+': '+s).join(', ')||'Not recorded']],data.workers);
+ table('deliveries',[['Date','pickupDate'],['Customer','custName'],['Where','where'],['Arrived','isArrived',v=>v?'Yes':'No'],['Complete','isCompleted',v=>v?'Yes':'No']],data.deliveries);
+}
+async function refresh(){
+ const e=epoch,f=new FormData($('range')), from=f.get('from'),to=f.get('to');
+ try{
+  if(!from||!to||from>to)throw Error('Invalid date range.');
+  if(isManager()){
+   const raw=requireData(await main().get()); if(e!==epoch)return;
+   data=SanMawCore.snapshot(raw,role,{from,to});
+  } else {
+   const doc=await view().get();if(e!==epoch)return;
+   if(!doc.exists)throw Error('Staff view not published. Ask the manager to refresh it.');
+   const v=doc.data(); if(v.role!=='staff'||v.finance||v.settings||v.stocks.some(s=>privateKeys.some(k=>Object.hasOwn(s,k)))||v.sales.some(s=>privateKeys.some(k=>Object.hasOwn(s,k))||(s.items||[]).some(i=>privateKeys.some(k=>Object.hasOwn(i,k)))))throw Error('Unexpected financial data; stopped.');
+   const within=d=>d>=from&&d<=to;
+   data={...v,sales:v.sales.filter(s=>within(s.date)),expenses:v.expenses.filter(s=>within(s.date)),workers:v.workers.map(w=>({...w,attendance:Object.fromEntries(Object.entries(w.attendance||{}).filter(([d])=>within(d)))})),deliveries:v.deliveries.filter(p=>within(p.pickupDate))};
+  }
+  $('role').textContent=role==='admin'?'Admin Management':role==='gm'?'GM Mode':'Staff Mode';render();$('app').hidden=false;$('publishView').hidden=!isManager();
+  status(isManager()?'Live POS records checked.':'Staff view as of '+(data.publishedAt?.toDate?.().toLocaleString()||'last manager sync')+'. Pending submissions are not yet part of the confirmed ledger.');
+  await refreshQueue();
+ }catch(err){if(e!==epoch)return;data=null;$('app').hidden=true;status('Unable to read POS records: '+String(err.message||'Check permissions or connectivity.'));}
+}
+async function refreshQueue(){
+ const e=epoch,uid=auth.currentUser.uid;
+ const q=isManager()?entries().where('status','==','pending'):entries().where('actorUid','==',uid);
+ const result=await q.limit(100).get();if(e!==epoch)return;
+ const root=$('queue');root.replaceChildren();$('queueHint').textContent=isManager()?'Review staff submissions; accepting atomically updates the ledger and staff view.':'New staff submissions are queued until a manager accepts them.';
+ if(result.empty){root.append(make('p','No submissions.'));return;}
+ for(const doc of result.docs){const row=doc.data();const card=make('section');card.append(make('p',`${row.action} · ${row.status} · ${row.submittedAt?.toDate?.().toLocaleString()||''}`));card.append(make('pre',JSON.stringify(row.payload,null,2)));if(row.reason)card.append(make('p',row.reason));if(isManager()&&row.status==='pending'){
+ const accept=make('button','Accept');accept.onclick=()=>resolveEntry(doc.id,true,accept);card.append(accept);const reject=make('button','Reject');reject.onclick=()=>resolveEntry(doc.id,false,reject);card.append(reject);
+ }root.append(card);}
+}
+function staffInput(action,p){if(action==='sale')return {...p,items:[{sku:p.sku,qty:p.qty,unitPrice:p.unitPrice}]};return p;}
+async function resolveEntry(id,accept,button){
+ if(!isManager()||!confirm(accept?'Accept verified staff submission?':'Reject staff submission?'))return;
+ button.disabled=true;const uid=auth.currentUser.uid,ref=entries().doc(id);
+ try{await store.runTransaction(async tx=>{
+  const row=requireData(await tx.get(ref));if(row.status!=='pending')throw Error('Already processed.');
+  if(!accept){tx.update(ref,{status:'rejected',processedBy:uid,processedAt:serverTime(),reason:'Rejected by manager'});return;}
+  const raw=requireData(await tx.get(main())), recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,'staff',row.action,staffInput(row.action,row.payload),recordId);
+  tx.set(main(),next);publish(tx,next);tx.update(ref,{status:'accepted',processedBy:uid,processedAt:serverTime(),recordId});
+ });status('Submission processed.');await refresh();showFields();}catch(err){status('Could not process: '+String(err.message||'Unknown error'));}finally{button.disabled=false;}
+}
+$('publishView').onclick=async()=>{if(!isManager())return;try{await store.runTransaction(async tx=>{const raw=requireData(await tx.get(main()));publish(tx,raw);});status('Staff view published.');await refresh();}catch(err){status('Refresh staff view failed.');}};
+function field(name,label,{type='text',value='',options,optional=false}={}){const l=make('label',label), x=make(options?'select':'input');x.name=name;x.required=!optional;if(options){for(const o of options){const opt=make('option',typeof o==='object'?o.label:o);opt.value=typeof o==='object'?o.value:o;x.append(opt);}}else{x.type=type;x.value=value;if(type==='number'){x.min='0'; x.step='any';}}l.append(x);return l;}
+function showFields(){const a=$('action').value,root=$('fields');root.replaceChildren();if(!data)return;const append=(n,l,o)=>root.append(field(n,l,o));const d=()=>({type:'date',value:today()});const n=()=>({type:'number'});if(a==='stock'){append('sku','SKU');append('name','Name');append('category','Category',{options:['ကျွန်း','Sofa','Blockboard','Particle board','General']});append('qty','Qty',n());append('salePrice','Sale price (Ks)',n());if(isManager())append('cogs','COGS (Ks)',n());}else if(a==='sale'){append('date','Date',d());append('sku','Stock SKU',{options:data.stocks.map(s=>({value:s.sku,label:`${s.sku} · ${s.name} (${s.qty})`}))});append('qty','Qty',n());append('unitPrice','Unit price (Ks)',n());append('paymentType','Payment',{options:pay});append('deliveryType','Delivery',{options:['Full Paid','Deposit + COD','Door to Door']});append('deposit','Deposit',{type:'number',value:'0'});append('custName','Customer',{optional:true});append('custPhone','Phone',{optional:true});append('custAddress','Address',{optional:true});}else if(a==='expense'){append('date','Date',d());append('title','Title');append('category','Category');append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='attendance'){append('date','Date',d());append('workerId','Worker',{options:data.workers.map(w=>({value:String(w.id),label:w.name}))});append('status','Status',{options:['present','absent','leave']});}else{append('pickupDate','Pickup date',d());append('custName','Customer');append('phone','Phone',{optional:true});append('where','Where');append('note','Note',{optional:true});}}
+$('entry').addEventListener('submit',async e=>{e.preventDefault();if(!role||!data)return;const action=$('action').value,input=Object.fromEntries(new FormData(e.target));for(const k of ['qty','salePrice','unitPrice','cogs','deposit','amount'])if(k in input)input[k]=Number(input[k]);const fingerprint=JSON.stringify({action,input});if(pending&&pending.fingerprint!==fingerprint){$('recordStatus').textContent='Previous write outcome uncertain. Refresh and verify before entering a different record.';return;}if(!confirm('Save this confirmed '+action+' record?'))return;if(!pending)pending={fingerprint,requestId:crypto.randomUUID()};$('save').disabled=true;
+try{
+ const uid=auth.currentUser.uid,requestId=pending.requestId;
+ if(isManager()){
+  // An idempotency marker is stored in the same transaction as canonical data; retries cannot duplicate a sale.
+  const receipt=store.doc('sanmaw_manager_receipts/'+uid+'_'+requestId);
+  await store.runTransaction(async tx=>{const r=await tx.get(receipt);if(r.exists){if(r.data().action!==action)throw Error('Request ID mismatch.');return;}const raw=requireData(await tx.get(main())),recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,role,staffInput(action,input),recordId);tx.set(main(),next);publish(tx,next);tx.set(receipt,{actorUid:uid,action,recordId,createdAt:serverTime()});});
+  $('recordStatus').textContent='Confirmed and saved to POS.';
+ }else{
+  const ref=entries().doc(uid+'_'+requestId);await store.runTransaction(async tx=>{const existing=await tx.get(ref);if(existing.exists){if(existing.data().action!==action)throw Error('Request ID mismatch.');return;}tx.set(ref,{actorUid:uid,action,payload:input,status:'pending',submittedAt:serverTime()});});
+  $('recordStatus').textContent='Submitted. Awaiting manager review; not yet included in profit or confirmed stock.';
+ }
+ pending=null;await refresh();showFields();
+}catch(err){$('recordStatus').textContent='Not confirmed: '+String(err.message||'error')+'. If network failed, retry the same record.';}finally{$('save').disabled=false;}});
+$('range').addEventListener('submit',async e=>{e.preventDefault();await refresh();showFields();});$('action').addEventListener('change',showFields);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await auth.signInWithEmailAndPassword(f.get('email'),f.get('password'));e.target.reset();}catch{status('Login failed. Check credentials.');}});$('signOut').addEventListener('click',()=>auth.signOut());
+try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;role=null;data=null;pending=null;$('app').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status('Sign in with the assigned account.');return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(!['gm','staff','admin'].includes(assigned)){status('Account role not assigned.');return;}role=assigned;await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
+})();
