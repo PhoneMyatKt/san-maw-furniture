@@ -187,12 +187,13 @@ async function refresh(){
   await refreshQueue();
  }catch(err){if(e!==epoch)return;data=null;$('app').hidden=true;status('Unable to read POS records: '+String(err.message||'Check permissions or connectivity.'));}
 }
-// Paginate all the user's own requests so older dismissed items cannot hide new pending entries.
-async function ownQueue(collection,uid){
- const query=collection.where('actorUid','==',uid);const records=[];let last=null;
+// Paginate both owner-specific and manager pending queues so no requests are silently omitted.
+async function pagedQueue(collection,field,value){
+ const query=collection.where(field,'==',value);const records=[];let last=null;
  do{const page=await (last?query.startAfter(last):query).limit(100).get();records.push(...page.docs);last=page.docs.length===100?page.docs[page.docs.length-1]:null;}while(last);
  return records;
 }
+const ownQueue=(collection,uid)=>pagedQueue(collection,'actorUid',uid);
 const terminalStatus=s=>s==='accepted'||s==='rejected';
 async function dismissOwnProcessed(collection,docId,button){
  if(!role||isManager()||!await requireSession())return;
@@ -220,7 +221,7 @@ function assignStaffPending(docs){
 async function refreshQueue(){
  const e=epoch,uid=auth.currentUser.uid,gm=isManager();
  let docs=[];
- if(gm){const [normal,stock]=await Promise.all([entries().where('status','==','pending').limit(100).get(),stockApprovals().where('status','==','pending').limit(100).get()]);docs=[...normal.docs.map(doc=>({doc,source:entries()})),...stock.docs.map(doc=>({doc,source:stockApprovals()}))];}
+ if(gm){const [normal,stock]=await Promise.all([pagedQueue(entries(),'status','pending'),pagedQueue(stockApprovals(),'status','pending')]);docs=[...normal.map(doc=>({doc,source:entries()})),...stock.map(doc=>({doc,source:stockApprovals()}))];}
  else{const [normal,stock]=await Promise.all([ownQueue(entries(),uid),ownQueue(stockApprovals(),uid)]);docs=[...normal.map(doc=>({doc,source:entries()})),...stock.map(doc=>({doc,source:stockApprovals()}))].filter(({doc})=>!doc.data().staffDismissedAt);}
  if(e!==epoch)return;
  if(!gm){assignStaffPending(docs);if(data)renderStocks();}
@@ -292,7 +293,7 @@ async function resolveStockRequest(id,approve,button){
 $('publishView').onclick=async()=>{if(!isManager())return;try{await store.runTransaction(async tx=>{const raw=requireData(await tx.get(main()));publish(tx,raw);});status('Staff view published.');await refresh();}catch(err){status('Refresh staff view failed.');}};
 function field(name,label,{type='text',value='',options,optional=false}={}){const l=make('label',label), x=make(options?'select':'input');x.name=name;x.required=!optional;if(options){for(const o of options){const opt=make('option',typeof o==='object'?o.label:o);opt.value=typeof o==='object'?o.value:o;x.append(opt);}}else{x.type=type;x.value=value;if(type==='number'){x.min='0'; x.step='any';}}l.append(x);return l;}
 function showFields(){const a=$('action').value,root=$('fields');root.replaceChildren();if(!data)return;const append=(n,l,o)=>root.append(field(n,l,o));const d=()=>({type:'date',value:today()});const n=()=>({type:'number'});$('entryTitle').textContent=a==='stock_edit'?'Edit product / Stock ပြင်ရန်':a==='stock_delete'?'Delete product / Stock ဖျက်ရန်':'စာရင်းအသစ်သွင်းရန်';
- $('entryHint').textContent=isManager()?'Changes save directly to POS. Stock edits/deletes are audited; sold products cannot be deleted.':'Changes require GM / Admin review before updating the confirmed POS.';
+ $('entryHint').textContent=isManager()?'Changes save directly to POS. Stock edits/deletes are audited; sold products cannot be deleted.':stockChange(a)?'Changes require GM / Admin review before updating the confirmed POS.':'New records require GM review before updating the confirmed POS.';
  $('save').textContent=a==='stock_delete'?(isManager()?'Delete product permanently':'Request deletion'):a==='stock_edit'?(isManager()?'Save changes':'Submit edit request'):'Record အတည်ပြုသိမ်းရန်';
  $('save').classList.toggle('danger',a==='stock_delete');
  $('actionPicker').hidden=stockChange(a);

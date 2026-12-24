@@ -1,6 +1,11 @@
 'use strict';
 (() => {
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+ async function pendingStockRequests(store){
+   const query=store.collection('sanmaw_stock_approvals').where('status','==','pending'),docs=[];let last=null;
+   do{const page=await (last?query.startAfter(last):query).limit(100).get();docs.push(...page.docs);last=page.docs.length===100?page.docs[page.docs.length-1]:null;}while(last);
+   return docs;
+ }
  const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  async function resolve({store,uid,id,approve,serverTime}){
    const ref=store.doc('sanmaw_stock_approvals/'+id),main=store.doc('sanmaw_furniture_store/main_data');
@@ -24,10 +29,10 @@
    if(!allowed())return;
    root.replaceChildren(node('p','Approval တောင်းဆိုချက်များကို စစ်ဆေးနေပါသည်…','text-xs text-slate-500'));
    try {
-     const res=await store.collection('sanmaw_stock_approvals').where('status','==','pending').limit(100).get();
-     if(!allowed())return;root.replaceChildren();onCount?.(res.docs.length);
-     if(res.empty){root.append(node('p','Stock ပြင် / ဖျက်ရန် Approval မရှိသေးပါ။','text-xs text-slate-500'));return;}
-     for(const doc of res.docs){const row=doc.data(),p=row.payload;const card=node('article',undefined,'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3');
+     const docs=await pendingStockRequests(store);
+     if(!allowed())return;root.replaceChildren();onCount?.(docs.length);
+     if(!docs.length){root.append(node('p','Stock ပြင် / ဖျက်ရန် Approval မရှိသေးပါ။','text-xs text-slate-500'));return;}
+     for(const doc of docs){const row=doc.data(),p=row.payload;const card=node('article',undefined,'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3');
        card.append(node('h3',(row.action==='stock_edit'?'Stock ပြင်ရန်':'Stock ဖျက်ရန်')+' · '+p.targetSku,'font-bold text-sm'));
        const summary=v=>[v.name,v.category,'Qty: '+v.qty,'Price: '+Number(v.salePrice).toLocaleString()+' Ks'].join(' • ');
        card.append(node('p','မူလ: '+summary(p.before),'text-xs text-slate-500'));

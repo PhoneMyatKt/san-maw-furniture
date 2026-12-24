@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.18)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.19)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,7 +108,7 @@
         }
     </style>
 <link rel="stylesheet" href="stock-photos.css">
-<link rel="stylesheet" href="admin-ui.css?v=3.4.17">
+<link rel="stylesheet" href="admin-ui.css?v=3.4.19">
 </head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
@@ -117,7 +117,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.18)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.19)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -415,7 +415,7 @@
                         <th class="p-3 text-center">Qty</th>
                         <th class="p-3 text-right">Total Price</th>
                         <th class="p-3 text-right admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">Est. Profit</th>
-                        <th class="p-3 text-right admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">Profit Margin</th>
+                        <th class="p-3 text-right admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">Booked Margin</th>
                         <th class="p-3 text-center">Action / Voucher</th>
                     </tr>
                     </thead>
@@ -1241,7 +1241,7 @@
 </div>
 
 <script src="pos-core.js?v=3.4.16"></script>
-<script src="stock-approvals.js"></script>
+<script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <!-- JavaScript Application Logic -->
 <script>
@@ -1556,7 +1556,24 @@
             tx.set(ref,next);
             tx.set(dbFirestore.doc('sanmaw_staff_view/current'), {...SanMawCore.staffView(next,new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon'}).format(new Date())),publishedAt:firebase.firestore.FieldValue.serverTimestamp()});
         }).then(() => { if(photoWrite) SanMawPhotos.invalidate(photoWrite.id); updateSyncIndicator(true); showToast('Cloud save confirmed.', 'success'); return true; })
-        .catch(() => { updateSyncIndicator(false); showToast('Save not confirmed. Reloading latest data; re-enter only after checking.', 'error'); attachFirestoreListener(); return false; })
+        .catch(() => {
+            if (currentRole === 'Admin') {
+                // Restore the last verified view immediately when no fresher
+                // listener snapshot has arrived. The outcome may be uncertain,
+                // so block subsequent saves until the new listener loads.
+                if (lastOwnerSnapshot === expected) {
+                    const verified = JSON.parse(expected);
+                    for (const key of ['stocks','sales','preorders','expenses','purchases','suppliers','workers','approvals']) db[key] = verified[key] || [];
+                    if (verified.settings) db.settings = {...db.settings,...verified.settings};
+                    renderAll();
+                }
+                lastOwnerSnapshot = null;
+                updateSyncIndicator(false);
+                showToast('Save not confirmed. Reloading latest data; re-enter only after checking.', 'error');
+                attachFirestoreListener();
+            }
+            return false;
+        })
         .finally(() => { ownerSaveBusy = false; });
         updateApprovalBadge();
         return savePromise;
@@ -2024,6 +2041,7 @@
         });
     }
 
+    let stockEditTarget=null;
     let stockPhotoDraft=null, stockPhotoOldId='', stockPhotoChange='keep', stockPhotoEpoch=0, stockPhotoBusy=false;
     function showStockPhotoPreview(id,jpeg) {
         const root=document.getElementById('stockPhotoPreview');root.replaceChildren();
@@ -2045,6 +2063,7 @@
     }
     function removeStockPhoto(){stockPhotoEpoch++;stockPhotoBusy=false;stockPhotoDraft=null;stockPhotoChange='remove';document.getElementById('stockPhotoInput').value='';document.getElementById('stockSaveButton').disabled=false;document.getElementById('stockPhotoStatus').textContent='Photo will be removed on Save.';showStockPhotoPreview('');}
     function openStockModal() {
+        stockEditTarget=null;
         resetStockPhoto();
         document.getElementById('editStockIndex').value = '';
         document.getElementById('stockSKU').value = '';
@@ -2065,6 +2084,8 @@
 
     function editStock(index) {
         let item = db.stocks[index];
+        if(!item)return;
+        stockEditTarget={sku:item.sku,snapshot:stableJson(item)};
         resetStockPhoto(item.photoId);
         document.getElementById('editStockIndex').value = index;
         document.getElementById('stockSKU').value = item.sku;
@@ -2096,7 +2117,14 @@
 
     async function saveStock() {
         if(currentRole!=='Admin'||stockPhotoBusy||ownerSaveBusy||!lastOwnerSnapshot){showToast('Admin Mode and live cloud sync required.', 'error');return;}
-        const index=document.getElementById('editStockIndex').value;
+        let index=document.getElementById('editStockIndex').value;
+        if(index!==''){
+            const matches=db.stocks.map((st,i)=>st.sku===stockEditTarget?.sku?i:-1).filter(i=>i>=0);
+            if(!stockEditTarget||matches.length!==1||stableJson(db.stocks[matches[0]])!==stockEditTarget.snapshot){
+                showToast('Stock changed. Please reopen and verify.','error');return;
+            }
+            index=String(matches[0]);
+        }
         const sku=document.getElementById('stockSKU').value.trim(),category=document.getElementById('stockCategory').value,name=document.getElementById('stockName').value.trim();
         const qty=Number(document.getElementById('stockQty').value),salePrice=Number(document.getElementById('stockSalePrice').value),cogs=Number(document.getElementById('stockCOGS').value)||0;
         if(!sku||!name||sku.length>80||name.length>250||/[<>&"']/.test(sku+name)||!Number.isSafeInteger(qty)||qty<0||!Number.isFinite(salePrice)||salePrice<0||!Number.isFinite(cogs)||cogs<0){showToast('Check SKU, name, quantity and prices.', 'error');return;}
@@ -2260,6 +2288,19 @@
     }
 
     let currentSaleItems = [];
+    let saleFormSnapshot = null;
+
+    function saleFormFingerprint() {
+        // Stock array indices are persisted in each sale/cart line, so an
+        // inserted/deleted/repriced item or changed sale makes an open cart stale.
+        return stableJson({stocks:db.stocks,sales:db.sales});
+    }
+
+    function saleFormIsCurrent() {
+        if (saleFormSnapshot !== null && saleFormSnapshot === saleFormFingerprint()) return true;
+        showToast('Stock or sales changed while this form was open. Close and reopen the sale before saving.', 'error');
+        return false;
+    }
 
     function getNormalizedSaleItems(s) {
         if (Array.isArray(s.items) && s.items.length > 0) {
@@ -2275,6 +2316,12 @@
     }
 
     function openSaleModal(index = null) {
+        saleFormSnapshot = saleFormFingerprint();
+        if (index !== null && index !== undefined && index !== '' && !db.sales[index]) {
+            saleFormSnapshot = null;
+            showToast('Sale changed. Reopen the sales list and retry.', 'error');
+            return;
+        }
         const searchInput = document.getElementById('saleModalSearchInput');
         if (searchInput) searchInput.value = '';
 
@@ -2323,6 +2370,7 @@
     }
 
     function onSaleStockSelected() {
+        if (!saleFormIsCurrent()) return;
         const select = document.getElementById('saleStockSelect');
         const idx = select.value;
 
@@ -2374,14 +2422,15 @@
     }
 
     function addItemToSaleCart() {
+        if (!saleFormIsCurrent()) return false;
         let stockIndex = document.getElementById('saleStockSelect').value;
         let itemName = document.getElementById('saleItemName').value.trim();
-        let qty = parseInt(document.getElementById('saleQty').value) || 0;
-        let unitPrice = parseFloat(document.getElementById('saleUnitPrice').value) || 0;
+        let qty = Number(document.getElementById('saleQty').value);
+        let unitPrice = Number(document.getElementById('saleUnitPrice').value);
 
-        if (!itemName || qty <= 0 || unitPrice <= 0) {
+        if (!itemName || !Number.isSafeInteger(qty) || qty <= 0 || !Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 1e12) {
             showToast("ပစ္စည်းအမည်၊ အရေအတွက်နှင့် ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ။", "error");
-            return;
+            return false;
         }
 
         let sIdx = stockIndex !== '' ? parseInt(stockIndex) : null;
@@ -2389,13 +2438,14 @@
             let maxAllowed = getAvailableStockForSaleModal(sIdx);
             if (qty > maxAllowed) {
                 showToast(`စတော့လက်ကျန် မလုံလောက်ပါ (ကျန်ရှိမှု: ${maxAllowed} ခု)။`, "error");
-                return;
+                return false;
             }
         }
 
         let cogs = (sIdx !== null && db.stocks[sIdx]) ? (parseFloat(db.stocks[sIdx].cogs) || 0) : 0;
 
-        let existingIdx = currentSaleItems.findIndex(item => item.stockIndex === sIdx && item.itemName === itemName && item.unitPrice === unitPrice);
+        // Keep separately captured unit costs when the stock has been repriced.
+        let existingIdx = currentSaleItems.findIndex(item => item.stockIndex === sIdx && item.itemName === itemName && item.unitPrice === unitPrice && Number(item.cogs || 0) === cogs);
         if (existingIdx !== -1) {
             currentSaleItems[existingIdx].qty += qty;
         } else {
@@ -2416,6 +2466,7 @@
         document.getElementById('saleUnitPrice').value = '';
 
         renderSaleCart();
+        return true;
     }
 
     function removeSaleCartItem(idx) {
@@ -2487,13 +2538,17 @@
         if (remDisplay) remDisplay.innerText = Number(remaining).toLocaleString() + ' Ks';
     }
 
-    function saveSale() {
-        let pendingName = document.getElementById('saleItemName').value.trim();
-        let pendingQty = parseInt(document.getElementById('saleQty').value) || 0;
-        let pendingPrice = parseFloat(document.getElementById('saleUnitPrice').value) || 0;
-        if (pendingName && pendingQty > 0 && pendingPrice > 0) {
-            addItemToSaleCart();
+    async function saveSale() {
+        if (!saleFormIsCurrent()) return;
+        if (currentRole === 'Admin' && (ownerSaveBusy || !lastOwnerSnapshot)) {
+            showToast('Cloud record not ready or another save is pending. Verify and retry.', 'error');
+            return;
         }
+        let pendingName = document.getElementById('saleItemName').value.trim();
+        let pendingStock = document.getElementById('saleStockSelect').value;
+        let pendingPrice = document.getElementById('saleUnitPrice').value;
+        // Do not silently save only the previous cart if a new line is invalid.
+        if ((pendingName || pendingStock !== '' || pendingPrice !== '') && !addItemToSaleCart()) return;
 
         if (currentSaleItems.length === 0) {
             showToast("အနည်းဆုံး ပစ္စည်း (၁) မျိုး ထည့်သွင်းပါ။", "error");
@@ -2506,8 +2561,17 @@
         let custAddress = document.getElementById('saleCustAddress').value.trim();
         let paymentType = document.getElementById('salePaymentType').value || 'Cash';
         let deliveryType = document.getElementById('saleDeliveryType').value || 'Full Paid';
-        let deposit = parseFloat(document.getElementById('saleDeposit').value) || 0;
+        let deposit = deliveryType === 'Full Paid' ? 0 : Number(document.getElementById('saleDeposit').value);
         let date = document.getElementById('saleDate').value || businessDate();
+        let totalQty = currentSaleItems.reduce((sum, i) => sum + Number(i.qty), 0);
+        let total = currentSaleItems.reduce((sum, i) => sum + (Number(i.qty) * Number(i.unitPrice)), 0);
+        // Validate amounts before changing any canonical inventory or sale record.
+        if (currentSaleItems.some(i => !Number.isSafeInteger(Number(i.qty)) || Number(i.qty) <= 0 || !Number.isFinite(Number(i.unitPrice)) || Number(i.unitPrice) <= 0) ||
+            !Number.isSafeInteger(totalQty) || !Number.isFinite(total) || total <= 0 || total > 1e12 ||
+            !Number.isFinite(deposit) || deposit < 0 || deposit > total) {
+            showToast('Check sale quantities, prices and deposit (0 to total).', 'error');
+            return;
+        }
 
         let stockDelta = {};
         if (editIndex !== '' && db.sales[editIndex]) {
@@ -2540,12 +2604,13 @@
             }
         }
 
-        let totalQty = currentSaleItems.reduce((sum, i) => sum + i.qty, 0);
-        let total = currentSaleItems.reduce((sum, i) => sum + (i.qty * i.unitPrice), 0);
-        let totalCogs = currentSaleItems.reduce((sum, i) => {
-            let uCogs = (i.stockIndex !== null && db.stocks[i.stockIndex]) ? (parseFloat(db.stocks[i.stockIndex].cogs) || 0) : (i.cogs || 0);
-            return sum + (i.qty * uCogs);
-        }, 0);
+        // Existing sale lines carry their original cost; edits must not reprice past profit.
+        let totalCogs = currentSaleItems.reduce((sum, i) => sum + Number(i.qty) * (Number(i.cogs) || 0), 0);
+        const previousSale = editIndex !== '' ? db.sales[editIndex] : null;
+        if (previousSale && previousSale.totalCogs != null &&
+            JSON.stringify(getNormalizedSaleItems(previousSale)) === JSON.stringify(currentSaleItems)) {
+            totalCogs = Number(previousSale.totalCogs) || 0;
+        }
         let combinedItemName = currentSaleItems.map(i => `${i.itemName} (${i.qty})`).join(', ');
         let remaining = (deliveryType === 'Deposit + COD' || deliveryType === 'Door to Door') ? Math.max(0, total - deposit) : 0;
 
@@ -2571,17 +2636,19 @@
 
         if (editIndex === '') {
             db.sales.push(saleObj);
-            showToast("အရောင်းအသစ် သိမ်းဆည်းပြီးပါပြီ။", "success");
-            saveData();
-            closeModal('saleModal');
-            renderAll();
+            if (await saveData()) {
+                showToast("အရောင်းအသစ် သိမ်းဆည်းပြီးပါပြီ။", "success");
+                closeModal('saleModal');
+                renderAll();
+            }
         } else {
             if (currentRole === 'Admin') {
                 db.sales[editIndex] = saleObj;
-                showToast("အရောင်းစာရင်း ပြင်ဆင်ပြီးပါပြီ။", "success");
-                saveData();
-                closeModal('saleModal');
-                renderAll();
+                if (await saveData()) {
+                    showToast("အရောင်းစာရင်း ပြင်ဆင်ပြီးပါပြီ။", "success");
+                    closeModal('saleModal');
+                    renderAll();
+                }
             } else {
                 db.approvals.push({
                     id: Date.now(),
@@ -2639,16 +2706,9 @@
         filteredSales.forEach((s) => {
             let realIdx = db.sales.indexOf(s);
             let items = getNormalizedSaleItems(s);
-            let totalCost = 0;
-            items.forEach(it => {
-                let uCogs = it.cogs || 0;
-                if (it.stockIndex !== null && it.stockIndex !== undefined && db.stocks[it.stockIndex]) {
-                    if (db.stocks[it.stockIndex].cogs !== undefined && db.stocks[it.stockIndex].cogs !== null && db.stocks[it.stockIndex].cogs !== '') {
-                        uCogs = parseFloat(db.stocks[it.stockIndex].cogs) || 0;
-                    }
-                }
-                totalCost += (it.qty || 0) * uCogs;
-            });
+            // Same historical COGS basis as the financial report, not today's stock price.
+            let totalCost = s.totalCogs != null ? Number(s.totalCogs) || 0 :
+                items.reduce((sum, it) => sum + Number(it.qty || 0) * Number(it.cogs || 0), 0);
 
             let totalRev = parseFloat(s.total) || items.reduce((sum, it) => sum + ((it.qty || 0) * (it.unitPrice || 0)), 0);
             let profit = totalRev - totalCost;
@@ -2846,7 +2906,7 @@
         let amount = parseFloat(document.getElementById('expAmount').value) || 0;
         let date = document.getElementById('expDate').value || businessDate();
 
-        if (!title || amount <= 0) {
+        if (!title || !Number.isFinite(amount) || amount <= 0 || amount > 1e12) {
             showToast("ခေါင်းစဉ်နှင့် ပမာဏ မှန်ကန်စွာ ထည့်ပါ။", "error");
             return;
         }
@@ -3053,7 +3113,7 @@
         let amount = parseFloat(document.getElementById('purchAmount').value) || 0;
         let date = document.getElementById('purchDate').value || businessDate();
 
-        if (!title || amount <= 0) {
+        if (!title || !Number.isFinite(amount) || amount <= 0 || amount > 1e12) {
             showToast("ကုန်ပစ္စည်းအမည်နှင့် ပမာဏ မှန်ကန်စွာ ထည့်ပါ။", "error");
             return;
         }

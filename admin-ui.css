@@ -187,3 +187,82 @@ body.pos-admin-shell #googleLoginModal,body.pos-admin-shell #startupRoleModal,bo
 @media(max-width:899px){.admin-brand-mark{width:36px;height:36px;flex-basis:36px}.admin-brand-mark .admin-icon{width:24px;height:24px}}
 @media(max-width:600px){.admin-record-table tbody tr:hover{background:var(--pos-surface)}}
 @media(max-width:360px){.admin-brand-mark{width:31px;height:31px;flex-basis:31px}.admin-brand-mark .admin-icon{width:21px;height:21px}}
+
+/* Studio POS v3.4.19: shared midnight / ivory layout with teak details. */
+:root{--pos-ink:#172332;--pos-muted:#5d6b7b;--pos-bg:#f4f5f7;--pos-surface:#fff;--pos-line:#dfe4e8;--pos-primary:#304a79;--pos-deep:#21385f;--pos-gold:#ca9b65;--pos-soft:#eaf0fa;--pos-shadow:0 1px 2px #1926380a}
+html.dark{--pos-ink:#e7eef9;--pos-muted:#aabbd2;--pos-bg:#172231;--pos-surface:#253347;--pos-line:#40516a;--pos-primary:#6284b9;--pos-deep:#405d8b;--pos-soft:#354962;--pos-shadow:0 1px 2px #0003}
+#adminHeader{background:var(--pos-surface)!important;color:var(--pos-ink)!important;border-bottom:1px solid var(--pos-line)}
+#adminHeader h1{color:var(--pos-ink)!important;font-weight:800;letter-spacing:-.012em}
+#adminHeader>div>div:first-child>i{background:linear-gradient(145deg,#ecd5ad,#c99b61)!important;color:#392a1b!important}
+#currentRoleDisplay{color:var(--pos-muted)!important}
+#adminHeader .admin-header-actions button{color:var(--pos-ink)!important;background:var(--pos-bg)!important;border-color:var(--pos-line)!important}
+#adminHeader .admin-header-actions button:hover{background:var(--pos-soft)!important}
+#adminHeader .admin-header-actions #roleToggleBtn{background:var(--pos-soft)!important;border-color:var(--pos-line)!important;color:var(--pos-ink)!important}
+#adminBreadcrumb{border:0;border-radius:0;box-shadow:none;background:transparent!important;margin-bottom:8px}
+#adminBreadcrumb>div{padding-left:0;padding-right:0}
+#activeTabIndicator{color:var(--pos-ink)!important;background:transparent!important;font-size:clamp(17px,2.2vw,24px);font-weight:800;padding:2px 0;letter-spacing:-.025em}
+#activeTabIndicator i{color:var(--pos-primary)!important;font-size:19px}
+#adminMenuButton{background:var(--pos-surface)!important;color:var(--pos-ink)!important;border:1px solid var(--pos-line)}
+#adminOverviewCard{border-radius:12px!important;padding:20px}
+.admin-overview-heading h2{font-size:22px!important;letter-spacing:-.025em}
+.admin-eyebrow{color:var(--pos-muted)}
+.admin-summary-grid{gap:10px}
+.admin-summary-grid button{background:var(--pos-surface);border-color:var(--pos-line);border-top:3px solid #bfcce0;border-radius:10px;min-height:100px;box-shadow:none;padding:13px}
+.admin-summary-grid button:last-child{border-top-color:#c99b61}
+.admin-summary-grid button:hover{background:var(--pos-soft)}
+.admin-summary-grid strong{font-size:29px;letter-spacing:-.035em}
+.admin-summary-grid small{font-weight:700}
+.admin-summary-grid span{color:var(--pos-primary)}
+body.pos-admin-shell main>section>div.bg-white,body.pos-admin-shell main>section .bg-white:not([class*="bg-white/"]){border-radius:12px;box-shadow:var(--pos-shadow)}
+body.pos-admin-shell main h2{font-weight:780;letter-spacing:-.015em}
+body.pos-admin-shell main button,body.pos-admin-shell [id$="Modal"] button{border-radius:8px}
+body.pos-admin-shell main input,body.pos-admin-shell main select{border-radius:8px;border-color:var(--pos-line)}
+#section-report>div:nth-child(2){background:linear-gradient(125deg,#263b5c,#405983)!important;border-color:#314c75!important;border-radius:12px}
+.admin-record-table th{background:var(--pos-soft);color:var(--pos-muted)}
+#secureStockApprovalList article{border-left:3px solid #c99b61}
+body.pos-admin-shell #googleLoginModal,body.pos-admin-shell #startupRoleModal,body.pos-admin-shell #startupAdminPinModal{background:#1e2b40ed!important}
+#googleLoginModal>div,#startupRoleModal>div,#startupAdminPinModal>div{border-top:4px solid #ca9b65!important}
+#splashScreen{background:#202e43!important}
+@media(min-width:900px){
+ body.pos-admin-shell[data-pos-role=Admin]{grid-template-columns:218px minmax(0,1fr);gap:0 24px}
+ body.pos-admin-shell[data-pos-role=Admin] #adminHeader{margin-bottom:14px}
+ body.pos-admin-shell[data-pos-role=Admin] #adminSidebar:not(.hidden){background:#202e43;border-color:#202e43;color:#d9e1ed;border-radius:13px;padding:12px 8px}
+ #adminSidebar .admin-sidebar-label{color:#a4b3c9;letter-spacing:.14em}
+ #adminSidebar button{color:#d9e1ed;border-radius:8px}
+ #adminSidebar button i,#adminSidebar button .admin-icon{color:#abbdd6}
+ #adminSidebar button:hover{background:#31435d}
+ #adminSidebar button[aria-current="page"]{background:#eaf0fa;color:#253b63;box-shadow:inset 3px 0 #c99b61}
+ #adminSidebar button[aria-current="page"] i,#adminSidebar button[aria-current="page"] .admin-icon{color:#304a79}
+ #adminSidebar .admin-quick-sale{background:#e6bc83;color:#2d281f}
+ #adminSidebar .admin-quick-sale i,#adminSidebar .admin-quick-sale .admin-icon{color:#2d281f}
+ #adminSidebar .admin-sidebar-note{border-color:#40516b;color:#e1e8f2}
+ #adminSidebar .admin-sidebar-note small{color:#a8b9cf}
+ body[data-pos-role=Admin] #adminBreadcrumb>div{padding:5px 0 8px}
+}
+@media(min-width:900px) and (max-width:1180px){body.pos-admin-shell[data-pos-role=Admin]{grid-template-columns:186px minmax(0,1fr);gap:0 16px}}
+@media(max-width:899px){
+ #adminBreadcrumb>div{padding:2px 0 4px}#activeTabIndicator{font-size:20px}
+ body[data-pos-role=Admin] #adminBottomNav:not(.hidden){background:var(--pos-surface);border-color:var(--pos-line);box-shadow:0 -4px 18px #283c5910}
+ #adminBottomNav button[aria-current="page"]{background:var(--pos-soft);color:var(--pos-primary)}
+ #adminBottomNav button[aria-current="page"] svg{color:var(--pos-primary)}
+}
+@media(max-width:600px){
+ #adminHeader>div{padding:8px 10px;min-height:58px}
+ #activeTabIndicator{font-size:18px}
+ #adminOverviewCard{padding:13px}
+ .admin-overview-heading h2{font-size:18px!important}
+ .admin-summary-grid button{padding:9px;min-height:78px}
+ .admin-summary-grid strong{font-size:24px}
+}
+/* Match financial highlights across Admin and GM without changing any figures. */
+#section-report>div:nth-child(2) .bg-amber-800{background:#e5bd86!important;color:#392a1b!important}
+#section-report>div:nth-child(2) p,#section-report>div:nth-child(2) span{color:#dbe6f6!important}
+#section-report>div:nth-child(2) div:has(>#expectedCashDisplay){background:#ffffff12!important;border-color:#ffffff38!important}
+#cardNetProfitContainer.bg-indigo-900{background:#eff8f4!important;border-color:#cfe6db!important;color:#16694a!important;border-radius:12px}
+#cardNetProfitContainer.bg-indigo-900>span,#cardNetProfitContainer.bg-indigo-900 #netProfitAlertText{color:#416b5d!important}
+#cardNetProfitContainer.bg-rose-600{animation:none!important;background:#fff2f3!important;border-color:#ecc9cd!important;color:#a63244!important;border-radius:12px}
+#cardNetProfitContainer.bg-rose-600>span,#cardNetProfitContainer.bg-rose-600 #netProfitAlertText{color:#a63244!important}
+html.dark #cardNetProfitContainer.bg-indigo-900{background:#263d35!important;border-color:#3a6251!important;color:#88dbb4!important}
+html.dark #cardNetProfitContainer.bg-indigo-900>span,html.dark #cardNetProfitContainer.bg-indigo-900 #netProfitAlertText{color:#b0d9c3!important}
+html.dark #cardNetProfitContainer.bg-rose-600{background:#442832!important;border-color:#704151!important;color:#ffbec9!important}
+html.dark #cardNetProfitContainer.bg-rose-600>span,html.dark #cardNetProfitContainer.bg-rose-600 #netProfitAlertText{color:#ffbec9!important}
