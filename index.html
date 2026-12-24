@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.10)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.11)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -572,7 +572,7 @@
                     </div>
                 </div>
                 <div class="text-left sm:text-right bg-amber-950/80 dark:bg-slate-900/80 px-3 py-1.5 rounded-xl border border-amber-700/60 w-full sm:w-auto">
-                    <span class="text-[9px] text-amber-300 block font-semibold">Total Remaining Balance</span>
+                    <span class="text-[9px] text-amber-300 block font-semibold">Net Cash Flow (လက်ခံရငွေ − အသုံးစရိတ် − ကုန်ဝယ်)</span>
                     <div id="expectedCashDisplay" class="text-base font-extrabold text-amber-100">0 Ks</div>
                 </div>
             </div>
@@ -580,7 +580,7 @@
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
-                <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">စုစုပေါင်း အရောင်းရငွေ</span>
+                <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">စုစုပေါင်း လက်ခံရငွေ</span>
                 <div id="cardTotalRevenue" class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">0 Ks</div>
             </div>
             <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
@@ -594,7 +594,7 @@
             <div id="cardNetProfitContainer" class="bg-indigo-900 dark:bg-indigo-950 text-white p-3 rounded-2xl shadow-sm border border-indigo-950 dark:border-indigo-900 space-y-1">
                 <span class="text-[9px] text-indigo-200 font-bold uppercase tracking-wider block">အသားတင် အမြတ်ငွေ</span>
                 <div id="cardNetProfit" class="text-sm sm:text-base font-bold truncate">0 Ks</div>
-                <div id="netProfitAlertText" class="text-[8px] text-indigo-300 font-medium truncate">စုစုပေါင်း အမြတ် - ဆိုင်သုံးစရိတ်</div>
+                <div id="netProfitAlertText" class="text-[8px] text-indigo-300 font-medium truncate">လက်ခံရငွေ − COGS − ဆိုင်သုံးစရိတ်</div>
             </div>
         </div>
 
@@ -615,7 +615,10 @@
             </div>
             <span id="approvalQueueCountText" class="px-3 py-1 bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 rounded-xl text-xs font-bold">0 Pending</span>
         </div>
-        <div id="approvalCardContainer" class="space-y-3"></div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+ <div class="flex justify-between items-center"><h3 class="font-bold text-sm">Staff Stock Edit / Delete Requests</h3><button onclick="refreshSecureStockApprovals()" class="bg-amber-800 text-white rounded-xl px-3 py-2 text-xs">Refresh</button></div>
+ <div id="secureStockApprovalList" class="space-y-3"><p class="text-xs text-slate-500">Refresh နှိပ်၍ Staff တောင်းဆိုချက်များကို ကြည့်ပါ။</p></div>
+ </div><div id="approvalCardContainer" class="space-y-3"></div>
     </section>
 
 </main>
@@ -1217,6 +1220,7 @@
 </div>
 
 <script src="pos-core.js"></script>
+<script src="stock-approvals.js"></script>
 <script src="stock-photos.js"></script>
 <!-- JavaScript Application Logic -->
 <script>
@@ -1444,6 +1448,8 @@
     let ownerSaveBusy = false;
     let adminSessionExpiry = 0;
     function clearOwnerSession() {
+        secureStockApprovalCount=0;
+        document.getElementById('secureStockApprovalList')?.replaceChildren();
         if(stopFirestoreListener){stopFirestoreListener();stopFirestoreListener=null;}
         lastOwnerSnapshot=null;adminSessionExpiry=0;currentRole='Staff';isCloudSynced=false;SanMawPhotos.clear();
         db={stocks:[],sales:[],preorders:[],expenses:[],purchases:[],suppliers:[],workers:[],approvals:[],settings:{adminPin:'',staffPin:''}};
@@ -1563,7 +1569,7 @@
             updateRoleUI();
 
             // 👉 PIN မှန်မှသာ Data များကို စတင် ချိတ်ဆက် ဆွဲထုတ်မည်
-            attachFirestoreListener();
+            attachFirestoreListener();refreshSecureStockApprovals();
         } else {
             showToast("Admin PIN နံပါတ် မှားယွင်းနေပါသည်။", "error");
         }
@@ -1678,6 +1684,14 @@
         renderAll();
     }
 
+    let secureStockApprovalCount=0;
+    async function refreshSecureStockApprovals(){
+        if(currentRole!=='Admin'||ownerSaveBusy||!await enforceAdminSession()||!auth.currentUser)return;
+        const uid=auth.currentUser.uid;
+        await SanMawStockApprovals.render({root:document.getElementById('secureStockApprovalList'),store:dbFirestore,uid,
+          allowed:()=>currentRole==='Admin'&&auth.currentUser?.uid===uid&&!ownerSaveBusy,
+          serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),toast:showToast,onBusy:busy=>{ownerSaveBusy=busy;},onCount:n=>{secureStockApprovalCount=n;updateApprovalBadge();}});
+    }
     function switchTab(tabId) {
         if ((tabId === 'approval' || tabId === 'workers' || tabId === 'report' || tabId === 'purchases') && currentRole !== 'Admin') {
             showToast("ဒီ Tab သည် Admin သီးသန့်ဖြစ်ပါသည်။", "error");
@@ -1723,6 +1737,7 @@
             }
         }
 
+        if(tabId==='approval')refreshSecureStockApprovals();
         if (tabId === 'report') {
             renderReportDashboard();
         } else if (tabId === 'suppliers') {
@@ -1736,7 +1751,7 @@
 
     function updateApprovalBadge() {
         const topBadge = document.getElementById('topApprovalBadge');
-        const count = db.approvals ? db.approvals.length : 0;
+        const count = (db.approvals ? db.approvals.length : 0) + secureStockApprovalCount;
 
         if (topBadge) {
             if (count > 0) {
@@ -1888,9 +1903,9 @@
         } else if (periodFilter === 'weekly' && targetDateStr) {
             let targetDate = new Date(targetDateStr);
             let startOfWeek = new Date(targetDate);
-            startOfWeek.setDate(targetDate.getDate() - targetDate.getDay());
+            startOfWeek.setUTCDate(targetDate.getUTCDate() - ((targetDate.getUTCDay()+6)%7));
             let endOfWeek = new Date(startOfWeek);
-            endOfWeek.setDate(startOfWeek.getDate() + 6);
+            endOfWeek.setUTCDate(startOfWeek.getUTCDate() + 6);
 
             filteredSales = filteredSales.filter(s => {
                 if (!s.date) return false;
@@ -1919,43 +1934,9 @@
             filteredPreorders = filteredPreorders.filter(p => p.pickupDate && p.pickupDate.startsWith(targetMonthStr));
         }
 
-        let totalRev = 0;
-        let totalCogs = 0;
-        filteredSales.forEach(s => {
-            let items = getNormalizedSaleItems(s);
-            let fullTotal = parseFloat(s.total) || items.reduce((sum, it) => sum + ((it.qty || 0) * (it.unitPrice || 0)), 0);
-            let collectedRev = (s.remaining > 0) ? (parseFloat(s.deposit) || 0) : fullTotal;
-            totalRev += collectedRev;
-
-            items.forEach(it => {
-                let unitC = parseFloat(it.cogs) || 0;
-                if (it.stockIndex !== null && it.stockIndex !== undefined && db.stocks[it.stockIndex]) {
-                    unitC = parseFloat(db.stocks[it.stockIndex].cogs) || 0;
-                }
-                totalCogs += (it.qty || 0) * unitC;
-            });
-        });
-
-        // Preorders with deposit alone should not count towards Total Gross Profit until completed, and if completed, count fullPrice.
-        filteredPreorders.forEach(p => {
-            if (p.isCompleted) {
-                let collected = p.fullPrice || 0;
-                totalRev += collected;
-            } else {
-                let dep = p._originalDeposit !== undefined ? p._originalDeposit : (parseFloat(p.deposit) || 0);
-                totalRev += dep;
-            }
-        });
-
-        let grossProfit = totalRev - totalCogs;
-
-        let totalExp = 0;
-        filteredExpenses.forEach(ex => {
-            totalExp += (parseFloat(ex.amount) || 0);
-        });
-
-        let netProfit = grossProfit - totalExp;
-
+        // Use the same historical sale cost and collected-revenue basis as the GM portal.
+        const fin=SanMawCore.financial(filteredSales,filteredExpenses,filteredPurchases,filteredPreorders);
+        const {revenue:totalRev,grossProfit,expenses:totalExp,netProfit}=fin;
         if (document.getElementById('cardTotalRevenue')) document.getElementById('cardTotalRevenue').innerText = Number(totalRev).toLocaleString() + ' Ks';
         if (document.getElementById('cardGrossProfit')) document.getElementById('cardGrossProfit').innerText = Number(grossProfit).toLocaleString() + ' Ks';
         if (document.getElementById('cardTotalExpenses')) document.getElementById('cardTotalExpenses').innerText = Number(totalExp).toLocaleString() + ' Ks';
@@ -1975,63 +1956,25 @@
             } else {
                 netProfitContainer.className = "bg-indigo-900 text-white p-3 rounded-2xl shadow-sm border border-indigo-950";
                 if (netProfitAlertText) {
-                    netProfitAlertText.innerText = "စုစုပေါင်း အမြတ် - ဆိုင်သုံးစရိတ်";
+                    netProfitAlertText.innerText = "လက်ခံရငွေ − COGS − ဆိုင်သုံးစရိတ်";
                     netProfitAlertText.className = "text-[8px] text-indigo-300 font-medium";
                 }
             }
         }
 
-        let totalPurch = 0;
-        filteredPurchases.forEach(p => {
-            totalPurch += (parseFloat(p.amount) || 0);
-        });
-
-        let expectedCash = totalRev - totalPurch - totalExp;
+        let expectedCash = fin.netCashFlow;
         const expectedCashDisplay = document.getElementById('expectedCashDisplay');
         if (expectedCashDisplay) expectedCashDisplay.innerText = Number(expectedCash).toLocaleString() + ' Ks';
 
-        renderPaymentMethodBreakdown(filteredSales, filteredExpenses, filteredPurchases);
+        renderPaymentMethodBreakdown(fin.breakdown);
+        if(fin.missingCost>0&&netProfitAlertText)netProfitAlertText.innerText='COGS မပြည့်စုံသော အရောင်း '+fin.missingCost+' ခု — အမြတ်ယာယီသာ';
     }
 
-    function renderPaymentMethodBreakdown(sales, expenses, purchases) {
+    function renderPaymentMethodBreakdown(breakdown) {
         const grid = document.getElementById('paymentMethodBreakdownGrid');
         if (!grid) return;
         grid.innerHTML = '';
-
-        let methods = ['Cash', 'K Pay', 'UAB Pay', 'Banking', 'Half Cash with Half Banking'];
-        methods.forEach(method => {
-            let inflow = 0;
-            sales.forEach(s => {
-                let pType = s.paymentType || 'Cash';
-                let fullTotal = (s.qty || 1) * s.unitPrice;
-                let amt = (s.remaining > 0) ? (parseFloat(s.deposit) || 0) : fullTotal;
-                if (pType === method) {
-                    inflow += amt;
-                } else if (pType === 'Half Cash with Half Banking' && (method === 'Cash' || method === 'Banking')) {
-                    inflow += (amt / 2);
-                }
-            });
-
-            let outflow = 0;
-            expenses.forEach(ex => {
-                let pType = ex.paymentType || 'Cash';
-                let amt = parseFloat(ex.amount) || 0;
-                if (pType === method) {
-                    outflow += amt;
-                } else if (pType === 'Half Cash with Half Banking' && (method === 'Cash' || method === 'Banking')) {
-                    outflow += (amt / 2);
-                }
-            });
-            purchases.forEach(p => {
-                let pType = p.paymentType || 'Cash';
-                let amt = parseFloat(p.amount) || 0;
-                if (pType === method) {
-                    outflow += amt;
-                } else if (pType === 'Half Cash with Half Banking' && (method === 'Cash' || method === 'Banking')) {
-                    outflow += (amt / 2);
-                }
-            });
-
+        Object.entries(breakdown).forEach(([method,{inflow,outflow}]) => {
             let div = document.createElement('div');
             div.className = "bg-slate-50 border border-slate-200 p-2.5 rounded-xl space-y-1 text-xs";
             div.innerHTML = `

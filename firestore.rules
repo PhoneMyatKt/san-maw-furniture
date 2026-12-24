@@ -24,6 +24,8 @@ service cloud.firestore {
       return p is map && (
         (a == 'stock' && p.keys().hasOnly(['sku','name','category','qty','salePrice','jpeg']) && (!('jpeg' in p) || jpeg(p.jpeg)) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice)) ||
         (a == 'sale' && p.keys().hasOnly(['sku','qty','unitPrice','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress']) && nonempty(p.sku,80) && qty(p.qty) && positive(p.unitPrice) && day(p.date) && pay(p.paymentType) && p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] && nonneg(p.deposit) && p.deposit <= p.qty*p.unitPrice && str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250)) ||
+        (a == 'purchase' && p.keys().hasOnly(['title','supplier','paymentType','amount','date']) && nonempty(p.title,250) && str(p.supplier,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
+        (a == 'supplier' && p.keys().hasOnly(['name','phone']) && nonempty(p.name,250) && nonempty(p.phone,80) && p.phone.matches('^[+0-9 ()-]+$')) ||
         (a == 'expense' && p.keys().hasOnly(['title','category','paymentType','amount','date']) && nonempty(p.title,250) && nonempty(p.category,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
         (a == 'attendance' && p.keys().hasOnly(['workerId','date','status']) && nonempty(p.workerId,80) && day(p.date) && p.status in ['present','absent','leave']) ||
         (a == 'delivery' && p.keys().hasOnly(['custName','phone','where','pickupDate','day','note']) && nonempty(p.custName,250) && str(p.phone,80) && nonempty(p.where,250) && day(p.pickupDate) && str(p.day,250) && str(p.note,250))
@@ -39,13 +41,13 @@ service cloud.firestore {
       allow get: if manager();
       allow list: if false;
       allow create: if admin();
-      allow update: if admin() || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size());
+      allow update: if admin() || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size());
       allow delete: if false;
     }
     // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
     match /sanmaw_staff_view/current {
       allow get: if staff() || manager();
-      allow create, update: if manager() && request.resource.data.keys().hasOnly(['role','from','to','stocks','sales','expenses','workers','deliveries','publishedAt']) && request.resource.data.role == 'staff' && request.resource.data.publishedAt == request.time;
+      allow create, update: if manager() && request.resource.data.keys().hasOnly(['role','from','to','stocks','sales','expenses','workers','deliveries','purchases','suppliers','publishedAt']) && request.resource.data.role == 'staff' && request.resource.data.publishedAt == request.time;
       allow list, delete: if false;
     }
     // Staff can submit append-only proposed records, not change canonical stock/costs or other users' submissions.
@@ -57,6 +59,23 @@ service cloud.firestore {
       allow update: if gm() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid;
       allow delete: if false;
     }
+    function stockBefore(p) {
+      return p is map && p.keys().hasOnly(['sku','name','category','qty','salePrice','photoId']) && nonempty(p.sku,80) && nonempty(p.name,250) && str(p.category,250) && nonneg(p.qty) && nonneg(p.salePrice) && str(p.photoId,80);
+    }
+    function stockRequest(a,p) {
+      return p is map && nonempty(p.targetSku,80) && stockBefore(p.before) && p.before.sku == p.targetSku && (
+        (a == 'stock_delete' && p.keys().hasOnly(['targetSku','before'])) ||
+        (a == 'stock_edit' && p.keys().hasOnly(['targetSku','before','sku','name','category','qty','salePrice','jpeg','removePhoto']) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice) && (!('jpeg' in p) || jpeg(p.jpeg)) && (!('removePhoto' in p) || p.removePhoto is bool) && !('jpeg' in p && p.get('removePhoto', false)))
+      );
+    }
+    // Stock corrections are owner-only: GM cannot approve or reject them.
+    match /sanmaw_stock_approvals/{entryId} {
+      allow get: if admin() || (staff() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
+      allow list: if admin() || (staff() && resource.data.actorUid == request.auth.uid);
+      allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && stockRequest(request.resource.data.action,request.resource.data.payload);
+      allow update: if admin() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid;
+      allow delete: if false;
+    }
     match /sanmaw_stock_photos/{photoId} {
       allow get: if manager() || staff();
       allow list: if false;
@@ -65,7 +84,7 @@ service cloud.firestore {
     }
     match /sanmaw_manager_receipts/{receiptId} {
       allow get: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$');
-      allow create: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','recordId','createdAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.action in ['sale','stock','expense','attendance','delivery'] && request.resource.data.recordId is int && request.resource.data.createdAt == request.time;
+      allow create: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','recordId','createdAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.action in ['sale','stock','expense','attendance','delivery','purchase','supplier'] && request.resource.data.recordId is int && request.resource.data.createdAt == request.time;
       allow list,update,delete: if false;
     }
     match /{all=**} { allow read, write: if false; }
