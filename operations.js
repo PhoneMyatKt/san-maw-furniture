@@ -6,6 +6,8 @@ const pay=['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking'];
 const fmt=n=>Number(n||0).toLocaleString('en-US')+' Ks';
 const privateKeys=['cogs','totalCogs'];
 let auth,store,role=null,data=null,pending=null,epoch=0,submitting=false,ownerStaffMode=false,stockTarget=null,staffPane="stock";
+let staffPendingStock=new Map(),staffPendingNew=[],staffPendingReady=false;
+const skuKey=v=>String(v??'').trim().toLowerCase();
 const isManager=()=>role==='gm';
 const requestedStaffMode=new URLSearchParams(location.search).get('mode')==='staff';
 const STAFF_SESSION_MS=30*24*60*60*1000;
@@ -61,12 +63,21 @@ function navigate(name){
  $('paneTitle').scrollIntoView?.({block:'nearest',behavior:'instant'});
 }
 function openEntry(action,stock=null){
+ if(!isManager()&&stockChange(action)&&(!staffPendingReady||staffPendingStock.has(skuKey(stock?.sku)))){status('Stock request pending or still being checked. Refresh request status.');return;}
  $('staffOutcome').hidden=true;
  if(staffPane!=='entry')returnPane=staffPane;
  stockTarget=stock;$('recordStatus').textContent='';$('action').value=action;showFields();pane('entry');
  $('entryPanel').scrollIntoView?.({behavior:'instant',block:'start'});
 }
-function editButtons(s){const el=make('div');el.className='stock-actions';const edit=make('button','ပြင်ရန်');edit.className='secondary';edit.onclick=()=>openEntry('stock_edit',s);const del=make('button','ဖျက်ရန်');del.className='danger';del.disabled=s.hasSales!==false;del.title=del.disabled?'အရောင်းမှတ်တမ်းရှိသော သို့မဟုတ် မစစ်ဆေးရသေးသော Stock ဖျက်၍မရပါ။':'';del.onclick=()=>openEntry('stock_delete',s);el.append(edit,del);return el;}
+function editButtons(s){
+ const el=make('div');el.className='stock-actions';
+ if(!isManager()){
+   const requests=staffPendingStock.get(skuKey(s.sku));
+   if(requests?.length){const badge=make('span','Pending');badge.className='request-badge pending stock-pending-badge';const what=make('small',requests.map(a=>a==='stock_edit'?'Edit request':'Delete request').filter((a,i,all)=>all.indexOf(a)===i).join(' / '));what.className='stock-pending-label';el.append(badge,what);return el;}
+   if(!staffPendingReady){const loading=make('small','Checking approvals…');loading.className='stock-pending-label';el.append(loading);return el;}
+ }
+ const edit=make('button','ပြင်ရန်');edit.className='secondary';edit.onclick=()=>openEntry('stock_edit',s);const del=make('button','ဖျက်ရန်');del.className='danger';del.disabled=s.hasSales!==false;del.title=del.disabled?'အရောင်းမှတ်တမ်းရှိသော သို့မဟုတ် မစစ်ဆေးရသေးသော Stock ဖျက်၍မရပါ။':'';del.onclick=()=>openEntry('stock_delete',s);el.append(edit,del);return el;
+}
 for(const b of document.querySelectorAll('[data-pane]'))b.onclick=()=>navigate(b.dataset.pane);
 for(const b of document.querySelectorAll('[data-add]'))b.onclick=()=>openEntry(b.dataset.add);
 $('closeEntry').onclick=()=>navigate(returnPane==='entry'?(isManager()?'all':'stock'):returnPane);
@@ -119,16 +130,29 @@ function renderFinance(f){
  notes.append(make('div','Sales with missing cost: '+f.missingCost),make('div','Stock with missing cost: '+f.stockCostMissing),make('div','POS records only; actuals must be confirmed.'));
  root.append(notes);
 }
+function renderPendingNewStock(key,cat){
+ const panel=$('pendingNewStockPanel'),root=$('pendingNewStock');root.replaceChildren();
+ if(isManager()||!staffPendingReady){panel.hidden=true;return;}
+ const rows=staffPendingNew.filter(p=>(!cat||p.category===cat)&&(!key||skuKey(p.sku).includes(key)||skuKey(p.name).includes(key)));
+ panel.hidden=!rows.length;
+ for(const p of rows){
+   const card=make('article');card.className='pending-new-card';
+   if($('stockMode').value==='category'&&p.jpeg&&SanMawPhotos.validPhoto(p.jpeg)){const img=make('img');img.src=SanMawPhotos.validSrc(p.jpeg);img.alt='Pending product photo';img.className='pending-new-photo';card.append(img);}
+   const details=make('div'),badge=make('span','Pending');badge.className='request-badge pending';
+   details.append(make('strong',p.name||p.sku||'New stock'),make('p',String(p.sku||'')+' · '+String(p.category||'')+' · Qty '+String(p.qty??'—')+' · '+fmt(p.salePrice)));
+   card.append(details,badge);root.append(card);
+ }
+}
 function renderStocks(){
  if(!data)return;const root=$('stocks'),gm=isManager(),key=$('stockSearch').value.trim().toLowerCase(),cat=$('stockFilter').value,rows=data.stocks.filter(s=>(!cat||s.category===cat)&&(!key||String(s.sku).toLowerCase().includes(key)||String(s.name).toLowerCase().includes(key)));
- root.replaceChildren();$('stockResultCount').textContent=rows.length+' of '+data.stocks.length+' products';if(!rows.length){empty(root,'No products match your filters.');return;}
+ root.replaceChildren();$('stockResultCount').textContent=rows.length+' of '+data.stocks.length+' products';$('stockRefreshStatus').hidden=gm;renderPendingNewStock(key,cat);if(!rows.length){empty(root,'No confirmed products match your filters.');return;}
  if($('stockMode').value==='category'){for(const [category,items] of SanMawPhotos.group(rows)){const sec=make('div');sec.className='sm-stock-group';sec.append(make('h3',category+' ('+items.length+')'));const grid=make('div');grid.className='sm-stock-group-grid';for(const s of items){const card=make('article');card.className='sm-stock-card';card.append(SanMawPhotos.thumbnail(store,s.photoId,{className:'card',label:s.name}));for(const t of [s.name,'SKU: '+s.sku,'Qty: '+s.qty,'Price: '+fmt(s.salePrice),...(gm?['COGS: '+fmt(s.cogs)]:[])])card.append(make('p',t));card.append(editButtons(s));grid.append(card);}sec.append(grid);root.append(sec);}return;}
- const cols=['Photo','SKU','Name','Category','Qty','Price',...(gm?['COGS']:[]),'Actions'];
+ const cols=['SKU','Name','Category','Qty','Price',...(gm?['COGS']:[]),'Actions'];
  const {t,body}=recordTable(cols);t.classList.add('stock-table');
  for(const s of rows){
-   const row=make('tr');row.append(cell('Photo',SanMawPhotos.thumbnail(store,s.photoId,{className:'thumb',label:s.name})));
+   const row=make('tr');
    const values=[s.sku,s.name,s.category,s.qty,fmt(s.salePrice),...(gm?[fmt(s.cogs)]:[]),editButtons(s)];
-   values.forEach((v,i)=>row.append(cell(cols[i+1],v)));body.append(row);
+   values.forEach((v,i)=>row.append(cell(cols[i],v)));body.append(row);
  }
  root.append(t);
 }
@@ -184,12 +208,22 @@ async function dismissOwnProcessed(collection,docId,button){
  }catch(err){if(e===epoch){$('staffOutcome').textContent='မဖယ်ရှားနိုင်ပါ: '+String(err.message||'Unknown error');$('staffOutcome').hidden=false;}}
  finally{button.disabled=false;}
 }
+function assignStaffPending(docs){
+ staffPendingStock=new Map();staffPendingNew=[];
+ for(const {doc} of docs){
+  const row=doc.data(),p=row.payload||{};if(row.status!=='pending')continue;
+  if(stockChange(row.action)&&p.targetSku){const k=skuKey(p.targetSku);staffPendingStock.set(k,[...(staffPendingStock.get(k)||[]),row.action]);}
+  if(row.action==='stock'&&p.sku)staffPendingNew.push(p);
+ }
+ staffPendingReady=true;
+}
 async function refreshQueue(){
  const e=epoch,uid=auth.currentUser.uid,gm=isManager();
  let docs=[];
  if(gm){const [normal,stock]=await Promise.all([entries().where('status','==','pending').limit(100).get(),stockApprovals().where('status','==','pending').limit(100).get()]);docs=[...normal.docs.map(doc=>({doc,source:entries()})),...stock.docs.map(doc=>({doc,source:stockApprovals()}))];}
  else{const [normal,stock]=await Promise.all([ownQueue(entries(),uid),ownQueue(stockApprovals(),uid)]);docs=[...normal.map(doc=>({doc,source:entries()})),...stock.map(doc=>({doc,source:stockApprovals()}))].filter(({doc})=>!doc.data().staffDismissedAt);}
  if(e!==epoch)return;
+ if(!gm){assignStaffPending(docs);if(data)renderStocks();}
  const root=$('queue');root.replaceChildren();$('queueHint').textContent=gm?'Review staff submissions, including stock edits/deletes. Accepting updates the ledger and staff view together.':'Pending requests remain visible. Approved / Rejected requests can be removed from your list; audit history is retained.';
  const count=docs.filter(({doc})=>doc.data().status==='pending').length;$('queueCount').textContent=String(count);$('queueCount').hidden=count===0;$('mobileQueueCount').textContent=String(count);$('mobileQueueCount').hidden=count===0;$('pendingTotal').textContent=String(count);if(!docs.length){empty(root,'No submissions.');return;}
  for(const {doc,source} of docs){
@@ -270,6 +304,12 @@ async function submitRecord(e){if(!role||!data||!await requireSession())return;c
  }for(const k of ['qty','salePrice','unitPrice','cogs','deposit','amount'])if(k in input)input[k]=Number(input[k]);const fingerprint=JSON.stringify({action,input});if(pending&&pending.fingerprint!==fingerprint){$('recordStatus').textContent='Previous write outcome uncertain. Refresh and verify before entering a different record.';return;}if(!confirm(stockChange(action)?(action==='stock_delete'?'Delete '+stockTarget.name+' ('+stockTarget.sku+')? Only unsold items are eligible.':'Save edits to '+stockTarget.name+' ('+stockTarget.sku+')?'):'Save this confirmed '+action+' record?'))return;if(!pending)pending={fingerprint,requestId:crypto.randomUUID()};$('save').disabled=true;
 try{
  const uid=auth.currentUser.uid,requestId=pending.requestId;
+ if(!isManager()&&(stockChange(action)||action==='stock')){
+   const [normal,changes]=await Promise.all([ownQueue(entries(),uid),ownQueue(stockApprovals(),uid)]);
+   const own=[...normal.map(doc=>({doc})),...changes.map(doc=>({doc}))];assignStaffPending(own);if(data)renderStocks();
+   const k=skuKey(stockChange(action)?input.targetSku:input.sku),existing=own.some(({doc})=>{const r=doc.data();return doc.id!==uid+'_'+requestId&&r.status==='pending'&&(stockChange(r.action)?skuKey(r.payload?.targetSku)===k:r.action==='stock'&&skuKey(r.payload?.sku)===k);});
+   if(existing){pending=null;$('recordStatus').textContent='This stock already has a Pending approval request. Wait for approval/rejection before requesting again.';return;}
+ }
  if(isManager()&&stockChange(action)){
   const id=uid+'_'+requestId, receipt=store.doc('sanmaw_gm_stock_actions/'+id);
   await store.runTransaction(async tx=>{
@@ -290,7 +330,7 @@ try{
   const ref=(stockChange(action)?stockApprovals():entries()).doc(uid+'_'+requestId);await store.runTransaction(async tx=>{const existing=await tx.get(ref);if(existing.exists){if(existing.data().action!==action)throw Error('Request ID mismatch.');return;}tx.set(ref,{actorUid:uid,action,payload:input,status:'pending',submittedAt:serverTime()});});
   $('recordStatus').textContent=stockChange(action)?'Submitted. GM / Admin approval တောင်းဆိုပြီးပါပြီ။ Original Stock မပြောင်းသေးပါ။':'Submitted. Awaiting manager review; not yet included in profit or confirmed stock.';
  }
- pending=null;await refresh();if(!isManager()){pane('queue');$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;}else if(stockChange(action)){$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;stockTarget=null;$('action').value='stock';pane('stock');}showFields();
+ pending=null;await refresh();if(!isManager()){if(stockChange(action)||action==='stock'){stockTarget=null;$('action').value='stock';pane('stock');}else pane('queue');$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;}else if(stockChange(action)){$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;stockTarget=null;$('action').value='stock';pane('stock');}showFields();
 }catch(err){
  const msg=String(err.message||'error'),code=String(err.code||'');
  const definite=['permission-denied','invalid-argument','already-exists','failed-precondition','not-found'].includes(code)||/PERMISSION_DENIED|permission-denied|INVALID_ARGUMENT|^invalid-|^duplicate-|^unknown-|^insufficient-stock$|^existing-attendance-requires-owner-review$|^stock-has-sales$|^stock-changed-reopen-request$|^stock-cost-changed-reopen$/.test(msg);
@@ -298,7 +338,8 @@ try{
  else $('recordStatus').textContent='Not confirmed: '+msg+'. If network failed, retry the same record.';
 }finally{$('save').disabled=false;}}
 $('entry').addEventListener('submit',async e=>{e.preventDefault();if(submitting)return;submitting=true;$('save').disabled=true;try{await submitRecord(e);}finally{submitting=false;$('save').disabled=false;}});
+$('stockRefreshStatus').onclick=async()=>{if(isManager()||!role)return;const btn=$('stockRefreshStatus');btn.disabled=true;try{await refresh();}finally{btn.disabled=false;}};
 $('stockMode').addEventListener('change',renderStocks);$('stockFilter').addEventListener('change',renderStocks);$('stockSearch').addEventListener('input',renderStocks);
 $('range').addEventListener('submit',async e=>{e.preventDefault();await refresh();showFields();});$('action').addEventListener('change',showFields);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await auth.signInWithEmailAndPassword(f.get('email'),f.get('password'));e.target.reset();}catch{status('Login failed. Check credentials.');}});$('signOut').addEventListener('click',()=>auth.signOut());
-try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account verified. Opening GM Mode…');location.replace('./operations.html');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
+try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;staffPendingStock=new Map();staffPendingNew=[];staffPendingReady=false;$('pendingNewStockPanel').hidden=true;$('pendingNewStock').replaceChildren();$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account verified. Opening GM Mode…');location.replace('./operations.html');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
 })();

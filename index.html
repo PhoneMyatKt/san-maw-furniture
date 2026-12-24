@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.17)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.18)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -117,7 +117,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.17)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.18)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -2196,9 +2196,9 @@
             tr.className = "hover:bg-slate-50 transition-colors";
             tr.innerHTML = `
                 <td class="p-3">
-                    <div class="flex gap-2 items-center"><div class="stock-thumb-slot"></div><div>
+                    <div>
                     <div class="font-bold text-slate-900 dark:text-slate-100 stock-row-name"></div>
-                    <div class="text-[10px] text-slate-400 font-mono stock-row-sku"></div></div></div>
+                    <div class="text-[10px] text-slate-400 font-mono stock-row-sku"></div></div>
                 </td>
                 <td class="p-3">
                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-900">${st.category || 'General'}</span>
@@ -2221,7 +2221,6 @@
             `;
             tr.querySelector('.stock-row-name').textContent=String(st.name);
             tr.querySelector('.stock-row-sku').textContent='SKU: '+st.sku;
-            tr.querySelector('.stock-thumb-slot').append(SanMawPhotos.thumbnail(dbFirestore,st.photoId,{className:'thumb',label:String(st.name)}));
             tbody.appendChild(tr);
         });
     }

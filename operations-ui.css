@@ -390,3 +390,29 @@ small{font-size:12px;color:var(--muted)}
 @media(max-width:365px){.request-comparison{grid-template-columns:minmax(0,1fr)}}
 /* Panel navigation is immediate; avoid competing scroll animations during form submission. */
 html{scroll-behavior:auto}
+/* List view uses data only. Product photos remain in Category View and editing. */
+.stock-pending-badge{font-size:11px;align-self:flex-start;white-space:nowrap}
+.stock-pending-label{display:block;max-width:100%;color:#875b25;font-size:11px;line-height:1.4}
+.stock-actions:has(.stock-pending-badge){align-items:center;flex-wrap:wrap}
+#stockRefreshStatus{min-height:36px;flex-shrink:0;padding:7px 12px;font-size:12px}
+#pendingNewStockPanel{margin:0 0 12px;padding:12px;border:1px solid #eed6aa;border-radius:9px;background:#fff9ed}
+#pendingNewStockPanel h3{font-size:13px;margin:0 0 3px;color:#82551e}
+#pendingNewStockPanel>p{font-size:11px;margin:0 0 10px;color:#876c43}
+#pendingNewStock{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:8px}
+.pending-new-card{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid #e9d9c1;border-radius:7px;background:#fff;min-width:0}
+.pending-new-card>div{min-width:0}.pending-new-card strong{display:block;overflow-wrap:anywhere;color:#304d3f;font-size:13px}
+.pending-new-card p{margin:4px 0 0;font-size:11px;color:#65786b}.pending-new-card .request-badge{flex-shrink:0}
+.pending-new-photo{width:48px;height:48px;object-fit:cover;flex:0 0 48px;border-radius:6px}
+@media(max-width:600px){
+ .stock-table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .stock-table td[data-label="SKU"]{grid-column:1;grid-row:1;justify-content:start}
+ .stock-table td[data-label="Name"]{grid-column:2;grid-row:1;justify-content:start}
+ .stock-table td[data-label="Name"]::before{content:attr(data-label);font-size:10px;color:var(--muted)}
+ .stock-table td[data-label="Category"]{grid-column:1}
+ .stock-table td[data-label="Qty"]{grid-column:2}
+ .stock-table td[data-label="Price"]{grid-column:1}
+ .stock-table td[data-label="COGS"]{grid-column:2}
+ #app[data-mode="staff"] .stock-table td[data-label="Price"]{grid-column:1/-1}
+ .stock-table td[data-label="Actions"]{grid-column:1/-1}
+ #stockRefreshStatus{min-height:39px}
+}
