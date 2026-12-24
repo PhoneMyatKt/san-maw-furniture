@@ -24,29 +24,118 @@ const entries=()=>store.collection('sanmaw_staff_entries');
 const stockApprovals=()=>store.collection('sanmaw_stock_approvals');
 const stockChange=a=>a==='stock_edit'||a==='stock_delete';
 const labels={stock:'Stock အသစ်',sale:'အရောင်း',expense:'ဆိုင်သုံးစရိတ်',purchase:'ကုန်ဝယ်',supplier:'Supplier',attendance:'Attendance',delivery:'ပို့ဆောင်မှု',stock_edit:'Stock ပြင်ဆင်ရန်',stock_delete:'Stock ဖျက်ရန်'};
-function pane(name){staffPane=name;for(const el of document.querySelectorAll('[data-panel]'))el.hidden=!isManager()&&el.dataset.panel!==name;for(const b of document.querySelectorAll('[data-pane]'))b.setAttribute('aria-current',b.dataset.pane===name?'page':'false');if(!isManager())$('entryPanel').hidden=true;}
-function openEntry(action,stock=null){$('staffOutcome').hidden=true;stockTarget=stock;$('action').value=action;showFields();$('entryPanel').hidden=false;$('entryPanel').scrollIntoView?.({behavior:'smooth',block:'start'});}
+const paneTitles={all:'လုပ်ငန်းအခြေအနေ',stock:'ပရိဘောဂ စတော့',sales:'အရောင်းစာရင်း',expenses:'ဆိုင်သုံးစရိတ်',purchases:'ကုန်ဝယ်စာရင်း',attendance:'အလုပ်သမား Attendance',delivery:'ပို့ဆောင်မှုစာရင်း',suppliers:'Supplier Contacts',queue:'တင်ထားသောစာရင်း',entry:'စာရင်းအသစ်သွင်းရန်'};
+let returnPane='stock';
+function menuExpanded(open){
+ $('workspaceSidebar').dataset.expanded=String(open);
+ $('mobileMenuToggle').setAttribute('aria-expanded',String(open));
+}
+$('mobileMenuToggle').onclick=()=>menuExpanded($('workspaceSidebar').dataset.expanded!=='true');
+$('menuJump').onclick=()=>{menuExpanded(true);$('workspaceSidebar').scrollIntoView?.({block:'start',behavior:'smooth'});};
+$('dateToggle').onclick=()=>{
+ const container=$('range').closest('.range'),open=container.dataset.compact==='true';
+ container.dataset.compact=String(!open);$('dateToggle').setAttribute('aria-expanded',String(open));$('dateToggle').textContent=open?'ရက်စွဲ ပိတ်ရန်':'ရက်စွဲ ရွေးရန်';
+};
+function pane(name){
+ if(name==='all'&&!isManager())name='stock';
+ if(!Object.hasOwn(paneTitles,name))name=isManager()?'all':'stock';
+ staffPane=name;
+ for(const el of document.querySelectorAll('[data-panel]')){
+   const panel=el.dataset.panel;
+   el.hidden=(panel==='finance'&&!isManager())||!(isManager()&&name==='all'||panel===name);
+ }
+ for(const b of document.querySelectorAll('[data-pane]'))b.setAttribute('aria-current',b.dataset.pane===name?'page':'false');
+ $('paneTitle').textContent=paneTitles[name];$('mobileCurrent').textContent=paneTitles[name];
+ const compact=!isManager()&&['stock','suppliers','entry'].includes(name);
+ $('range').closest('.range').dataset.compact=String(compact);
+ $('dateToggle').setAttribute('aria-expanded',String(!compact));$('dateToggle').textContent=compact?'ရက်စွဲ ရွေးရန်':'ရက်စွဲ ပိတ်ရန်';menuExpanded(false);
+ $('closeEntry').hidden=name==='all';
+}
+function navigate(name){
+ if(name==='entry'&&staffPane!=='entry'){
+   returnPane=staffPane;stockTarget=null;
+   if(stockChange($('action').value))$('action').value='sale';
+   showFields();
+ }
+ pane(name);
+ $('paneTitle').scrollIntoView?.({block:'nearest',behavior:'smooth'});
+}
+function openEntry(action,stock=null){
+ $('staffOutcome').hidden=true;
+ if(staffPane!=='entry')returnPane=staffPane;
+ stockTarget=stock;$('action').value=action;showFields();pane('entry');
+ $('entryPanel').scrollIntoView?.({behavior:'smooth',block:'start'});
+}
 function editButtons(s){const el=make('div');el.className='stock-actions';const edit=make('button','ပြင်ရန်');edit.className='secondary';edit.onclick=()=>openEntry('stock_edit',s);const del=make('button','ဖျက်ရန်');del.className='danger';del.disabled=s.hasSales!==false;del.title=del.disabled?'အရောင်းမှတ်တမ်းရှိသော သို့မဟုတ် မစစ်ဆေးရသေးသော Stock ဖျက်၍မရပါ။':'';del.onclick=()=>openEntry('stock_delete',s);el.append(edit,del);return el;}
-for(const b of document.querySelectorAll('[data-pane]'))b.onclick=()=>pane(b.dataset.pane);
+for(const b of document.querySelectorAll('[data-pane]'))b.onclick=()=>navigate(b.dataset.pane);
 for(const b of document.querySelectorAll('[data-add]'))b.onclick=()=>openEntry(b.dataset.add);
-$('closeEntry').onclick=()=>{$('entryPanel').hidden=true;};
+$('closeEntry').onclick=()=>navigate(returnPane==='entry'?(isManager()?'all':'stock'):returnPane);
 
 function publish(tx,canonical){tx.set(view(),{...SanMawCore.staffView(canonical,today()),publishedAt:serverTime()});}
 function requireData(d){if(!d.exists)throw Error('POS database is not initialized.');return d.data();}
 function make(tag,text){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;}
-function table(id,cols,rows){const root=$(id);root.replaceChildren();if(!rows.length){root.append(make('p','မှတ်တမ်းမရှိပါ။'));return;}const t=make('table'),head=make('tr');for(const [label] of cols)head.append(make('th',label));t.append(head);for(const r of rows){const row=make('tr');for(const [,key,fn] of cols)row.append(make('td',String(fn?fn(r[key],r):r[key]??'—')));t.append(row);}root.append(t);}
+function empty(root,message='မှတ်တမ်းမရှိပါ။'){const p=make('p',message);p.className='empty-state';root.append(p);}
+function recordTable(cols){
+ const t=make('table');t.className='record-table';const head=make('thead'),h=make('tr');
+ for(const label of cols){const th=make('th',label);th.scope='col';h.append(th);}
+ head.append(h);const body=make('tbody');t.append(head,body);return {t,body};
+}
+function cell(label,value){const td=make('td');td.dataset.label=label;if(value instanceof Node)td.append(value);else td.textContent=String(value??'—');return td;}
+function table(id,cols,rows){
+ const root=$(id);root.replaceChildren();
+ if(!rows.length){empty(root);return;}
+ const {t,body}=recordTable(cols.map(c=>c[0]));
+ for(const r of rows){const row=make('tr');for(const [label,key,fn] of cols)row.append(cell(label,fn?fn(r[key],r):r[key]??'—'));body.append(row);}
+ root.append(t);
+}
+function renderFinance(f){
+ const root=$('financialSummary');root.replaceChildren();
+ const grid=make('div');grid.className='metric-grid';
+ // Keep the existing financial labels and values, so accessibility and reports retain the same source.
+ const metrics=[
+  ['Revenue',f.revenue,'hero','collected'],
+  ['Net profit',f.netProfit,Number(f.netProfit)<0?'loss':'profit',''],
+  ['Gross profit',f.grossProfit,Number(f.grossProfit)<0?'loss':'',''],
+  ['Booked sales',f.bookedSales,'',''],['Outstanding',f.outstanding,'',''],
+  ['COGS',f.cogs,'',''],['Expenses',f.expenses,'',''],['Purchases',f.purchases,'',''],['Net cash flow',f.netCashFlow,Number(f.netCashFlow)<0?'loss':'','']
+ ];
+ for(const [name,value,kind,note] of metrics){
+   const box=make('div');box.className='metric-card '+kind;
+   const label=make('span',name+': ');label.className='metric-label';
+   const number=make('strong',fmt(value)+(note?' ('+note+')':''));number.className='metric-number';
+   box.append(label,number);grid.append(box);
+ }
+ root.append(grid);
+ const title=make('h3','Payment breakdown');title.className='summary-heading';root.append(title);
+ const pg=make('div');pg.className='payment-grid';
+ for(const [method,v] of Object.entries(f.breakdown||{})){
+   const c=make('div');c.className='payment-card';
+   const inc=make('span','+'+fmt(v.inflow));inc.className='in';const out=make('span','−'+fmt(v.outflow));out.className='out';
+   c.append(make('strong',method+':'),inc,out);pg.append(c);
+ }
+ root.append(pg);
+ const notes=make('div');notes.className='finance-notes';
+ notes.append(make('div','Sales with missing cost: '+f.missingCost),make('div','Stock with missing cost: '+f.stockCostMissing),make('div','POS records only; actuals must be confirmed.'));
+ root.append(notes);
+}
 function renderStocks(){
  if(!data)return;const root=$('stocks'),gm=isManager(),key=$('stockSearch').value.trim().toLowerCase(),cat=$('stockFilter').value,rows=data.stocks.filter(s=>(!cat||s.category===cat)&&(!key||String(s.sku).toLowerCase().includes(key)||String(s.name).toLowerCase().includes(key)));
- root.replaceChildren();if(!rows.length){root.append(make('p','မှတ်တမ်းမရှိပါ။'));return;}
+ root.replaceChildren();if(!rows.length){empty(root);return;}
  if($('stockMode').value==='category'){for(const [category,items] of SanMawPhotos.group(rows)){const sec=make('div');sec.className='sm-stock-group';sec.append(make('h3',category+' ('+items.length+')'));const grid=make('div');grid.className='sm-stock-group-grid';for(const s of items){const card=make('article');card.className='sm-stock-card';card.append(SanMawPhotos.thumbnail(store,s.photoId,{className:'card',label:s.name}));for(const t of [s.name,'SKU: '+s.sku,'Qty: '+s.qty,'Price: '+fmt(s.salePrice),...(gm?['COGS: '+fmt(s.cogs)]:[])])card.append(make('p',t));if(!gm)card.append(editButtons(s));grid.append(card);}sec.append(grid);root.append(sec);}return;}
- const t=make('table'),h=make('tr');for(const label of ['Photo','SKU','Name','Category','Qty','Price',...(gm?['COGS']:['Actions'])])h.append(make('th',label));t.append(h);
- for(const s of rows){const row=make('tr'),cell=make('td');cell.append(SanMawPhotos.thumbnail(store,s.photoId,{className:'thumb',label:s.name}));row.append(cell);for(const v of [s.sku,s.name,s.category,s.qty,fmt(s.salePrice),...(gm?[fmt(s.cogs)]:[])])row.append(make('td',String(v??'—')));if(!gm){const actions=make('td');actions.append(editButtons(s));row.append(actions);}t.append(row);}root.append(t);
+ const cols=['Photo','SKU','Name','Category','Qty','Price',...(gm?['COGS']:['Actions'])];
+ const {t,body}=recordTable(cols);t.classList.add('stock-table');
+ for(const s of rows){
+   const row=make('tr');row.append(cell('Photo',SanMawPhotos.thumbnail(store,s.photoId,{className:'thumb',label:s.name})));
+   const values=[s.sku,s.name,s.category,s.qty,fmt(s.salePrice),...(gm?[fmt(s.cogs)]:[editButtons(s)])];
+   values.forEach((v,i)=>row.append(cell(cols[i+1],v)));body.append(row);
+ }
+ root.append(t);
 }
-function render(){if(!data)return;const gm=isManager(); $('finance').hidden=!gm; if(gm){const f=data.finance; $('financialSummary').textContent=[`Revenue: ${fmt(f.revenue)} (collected)`,`Booked sales: ${fmt(f.bookedSales)}`,`Outstanding: ${fmt(f.outstanding)}`,`COGS: ${fmt(f.cogs)}`,`Gross profit: ${fmt(f.grossProfit)}`,`Expenses: ${fmt(f.expenses)}`,`Net profit: ${fmt(f.netProfit)}`,`Purchases: ${fmt(f.purchases)}`,`Net cash flow: ${fmt(f.netCashFlow)}`,...Object.entries(f.breakdown).map(([method,v])=>method+': +'+fmt(v.inflow)+' / −'+fmt(v.outflow)),`Sales with missing cost: ${f.missingCost}`,`Stock with missing cost: ${f.stockCostMissing}`,'POS records only; actuals must be confirmed.'].join('\n');}else{$('financialSummary').textContent='';}
+function render(){if(!data)return;const gm=isManager();$('finance').hidden=!gm;if(gm)renderFinance(data.finance);else $('financialSummary').replaceChildren();
  renderStocks();
  table('sales',[['Date','date'],['Item','itemName'],['Qty','qty'],['Total','total',fmt],['Payment','paymentType'],...(gm?[['COGS','totalCogs',fmt]]:[])],data.sales);
  table('purchases',[['Date','date'],['Item','title'],['Supplier','supplier'],['Amount','amount',fmt],['Payment','paymentType']],data.purchases||[]);
- const sr=$('suppliers');sr.replaceChildren();if(!(data.suppliers||[]).length)sr.append(make('p','Supplier စာရင်း မရှိသေးပါ။'));else for(const sup of data.suppliers){const box=make('section');box.className='section-heading';const details=make('div');details.append(make('strong',sup.name),make('p',sup.phone));box.append(details);if(/^[+0-9 ()-]+$/.test(sup.phone)){const a=make('a','ခေါ်ဆိုမည်');a.href='tel:'+sup.phone.replace(/[^+0-9]/g,'');box.append(a);}sr.append(box);}
+ const sr=$('suppliers');sr.replaceChildren();if(!(data.suppliers||[]).length)empty(sr,'Supplier စာရင်း မရှိသေးပါ။');else for(const sup of data.suppliers){const box=make('section');box.className='section-heading';const details=make('div');details.append(make('strong',sup.name),make('p',sup.phone));box.append(details);if(/^[+0-9 ()-]+$/.test(sup.phone)){const a=make('a','ခေါ်ဆိုမည်');a.href='tel:'+sup.phone.replace(/[^+0-9]/g,'');box.append(a);}sr.append(box);}
  table('expenses',[['Date','date'],['Title','title'],['Category','category'],['Amount','amount',fmt]],data.expenses);
  table('workers',[['Worker','name'],['Role','role'],['Attendance','attendance',v=>Object.entries(v||{}).map(([d,s])=>d+': '+s).join(', ')||'Not recorded']],data.workers);
  table('deliveries',[['Date','pickupDate'],['Customer','custName'],['Where','where'],['Phone','phone'],['Day','day'],['Note','note'],['Arrived','isArrived',v=>v?'Yes':'No'],['Complete','isCompleted',v=>v?'Yes':'No']],data.deliveries);
@@ -66,7 +155,7 @@ async function refresh(){
    const within=d=>d>=from&&d<=to;
    data={...v,sales:v.sales.filter(s=>within(s.date)),expenses:v.expenses.filter(s=>within(s.date)),workers:v.workers.map(w=>({...w,attendance:Object.fromEntries(Object.entries(w.attendance||{}).filter(([d])=>within(d)))})),deliveries:v.deliveries.filter(p=>within(p.pickupDate)),purchases:(v.purchases||[]).filter(p=>within(p.date)),suppliers:v.suppliers||[]};
   }
-  $('role').textContent=role==='gm'?'GM Mode':ownerStaffMode?'Staff Mode (Admin account)':'Staff Mode';render();$('app').hidden=false;$('headerMode').textContent=$('role').textContent;$('publishView').hidden=!isManager();$('staffNav').hidden=isManager();$('closeEntry').hidden=isManager();if(!isManager())pane(staffPane);else for(const el of document.querySelectorAll('[data-panel]'))el.hidden=false;
+  $('role').textContent=role==='gm'?'GM Mode':ownerStaffMode?'Staff Mode (Admin account)':'Staff Mode';render();$('app').hidden=false;$('app').dataset.mode=isManager()?'gm':'staff';$('menuJump').hidden=false;$('headerMode').textContent=$('role').textContent;$('publishView').hidden=!isManager();$('staffNav').hidden=false;$('gmOverview').hidden=!isManager();pane(staffPane);
   status(isManager()?'Live POS records checked.':'Staff view as of '+(data.publishedAt?.toDate?.().toLocaleString()||'last manager sync')+'. Pending submissions are not yet part of the confirmed ledger.');
   await refreshQueue();
  }catch(err){if(e!==epoch)return;data=null;$('app').hidden=true;status('Unable to read POS records: '+String(err.message||'Check permissions or connectivity.'));}
@@ -76,9 +165,9 @@ async function refreshQueue(){
  const q=isManager()?entries().where('status','==','pending'):entries().where('actorUid','==',uid);
  const result=await q.limit(100).get();const extra=isManager()?[]:(await stockApprovals().where('actorUid','==',uid).limit(100).get()).docs;if(e!==epoch)return;
  const root=$('queue');root.replaceChildren();$('queueHint').textContent=isManager()?'Review staff submissions; accepting atomically updates the ledger and staff view.':'New staff submissions are queued until a manager accepts them.';
- if(result.empty&&!extra.length){root.append(make('p','No submissions.'));return;}
+ const count=[...result.docs,...extra].filter(d=>d.data().status==='pending').length;$('queueCount').textContent=String(count);$('queueCount').hidden=count===0;if(result.empty&&!extra.length){empty(root,'No submissions.');return;}
  for(const doc of [...result.docs,...extra]){const row=doc.data();const card=make('section');card.append(make('p',`${labels[row.action]||row.action} · ${stockChange(row.action)?'Admin approval · ':''}${row.status} · ${row.submittedAt?.toDate?.().toLocaleString()||''}`));const safePayload={...row.payload};if(safePayload.jpeg){const img=make('img');img.alt='Submitted product photo';img.src=SanMawPhotos.validSrc(safePayload.jpeg);img.style.cssText='max-width:150px;border-radius:8px';card.append(img);delete safePayload.jpeg;}const dl=make('dl');for(const [k,v] of Object.entries(safePayload)){dl.append(make('dt',k),make('dd',typeof v==='object'?Object.entries(v).map(([key,val])=>key+': '+val).join(' · '):String(v)));}card.append(dl);if(row.reason)card.append(make('p',row.reason));if(isManager()&&row.status==='pending'){
- const accept=make('button','Accept');accept.onclick=()=>resolveEntry(doc.id,true,accept);card.append(accept);const reject=make('button','Reject');reject.onclick=()=>resolveEntry(doc.id,false,reject);card.append(reject);
+ const accept=make('button','Accept');accept.onclick=()=>resolveEntry(doc.id,true,accept);card.append(accept);const reject=make('button','Reject');reject.className='reject';reject.onclick=()=>resolveEntry(doc.id,false,reject);card.append(reject);
  }root.append(card);}
 }
 function staffInput(action,p,photoId){const {jpeg,...rest}=p;if(action==='sale')return {...rest,items:[{sku:p.sku,qty:p.qty,unitPrice:p.unitPrice}]};if(action==='stock'&&jpeg){if(!SanMawPhotos.validPhoto(jpeg))throw Error('Invalid product photo.');return {...rest,photoId};}return rest;}
@@ -122,5 +211,5 @@ try{
 $('entry').addEventListener('submit',async e=>{e.preventDefault();if(submitting)return;submitting=true;$('save').disabled=true;try{await submitRecord(e);}finally{submitting=false;$('save').disabled=false;}});
 $('stockMode').addEventListener('change',renderStocks);$('stockFilter').addEventListener('change',renderStocks);$('stockSearch').addEventListener('input',renderStocks);
 $('range').addEventListener('submit',async e=>{e.preventDefault();await refresh();showFields();});$('action').addEventListener('change',showFields);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await auth.signInWithEmailAndPassword(f.get('email'),f.get('password'));e.target.reset();}catch{status('Login failed. Check credentials.');}});$('signOut').addEventListener('click',()=>auth.signOut());
-try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;data=null;pending=null;$('app').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account is assigned to GM Mode only. Use the GM portal.');return;}role=assigned;}else{status('Account role not assigned.');return;}if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
+try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account is assigned to GM Mode only. Use the GM portal.');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
 })();
