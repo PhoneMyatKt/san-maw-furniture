@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.7)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.8)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -107,6 +107,7 @@
             }
         }
     </style>
+<link rel="stylesheet" href="stock-photos.css">
 </head>
 <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
@@ -163,7 +164,7 @@
         </div>
 
         <div class="space-y-3 pt-1">
-            <button onclick="location.href='operations.html'" class="w-full py-2 font-bold text-amber-800">Management / Staff submissions</button>
+            <button onclick="openGMLogin()" class="w-full py-2 font-bold text-amber-800">GM Mode (Luke account ဖြင့် ဝင်ရန်)</button>
             <button onclick="signOutAndSwitchAccount()" class="w-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 py-3.5 px-4 rounded-2xl text-xs font-bold transition flex items-center justify-center space-x-2.5 border border-slate-200 dark:border-slate-700 shadow-sm">
                 <i class="fa-solid fa-user text-amber-800 dark:text-amber-400 text-base"></i>
                 <div class="text-left">
@@ -326,6 +327,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <select id="stockViewMode" aria-label="Stock view" onchange="renderStocks()" class="border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl px-3 py-2 text-xs"><option value="list">List View</option><option value="category">Category View</option></select>
             <select id="stockCategoryFilter" onchange="renderStocks()" class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-medium outline-none focus:ring-2 focus:ring-amber-700 flex-1 sm:flex-initial">
                 <option value="">Category အားလုံး</option>
                 <option value="ကျွန်း">ကျွန်း</option>
@@ -352,7 +354,7 @@
         <div id="recentStockWidgetGrid" class="flex flex-wrap items-center gap-1 w-full md:w-auto overflow-x-auto no-scrollbar py-0.5"></div>
     </div>
 
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+    <div id="stockListPanel" class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[650px]">
                     <thead>
@@ -370,6 +372,7 @@
                 </table>
             </div>
         </div>
+        <div id="stockCategoryPanel" class="hidden bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-3 text-slate-900 dark:text-slate-100"></div>
     </section>
 
     <!-- SALES TAB -->
@@ -1004,6 +1007,13 @@
             <div class="space-y-3 text-sm">
                 <input type="hidden" id="editStockIndex">
                 <div>
+                    <label for="stockPhotoInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Product photo (optional)</label>
+                    <input id="stockPhotoInput" type="file" accept="image/*" onchange="chooseStockPhoto(this)" class="w-full text-xs">
+                    <div id="stockPhotoPreview" class="mt-2"></div>
+                    <div id="stockPhotoStatus" role="status" class="text-xs text-slate-500 mt-1">ဓာတ်ပုံတစ်ပုံ အလိုအလျောက် အရွယ်အစားချုံ့သိမ်းမည်။</div>
+                    <button type="button" onclick="removeStockPhoto()" class="text-xs text-red-600 mt-1">Remove photo</button>
+                </div>
+                <div>
                     <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">SKU Code</label>
                     <input type="text" id="stockSKU" placeholder="ဥပမာ: SKU-101" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 focus:ring-2 focus:ring-amber-600 outline-none text-xs md:text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100">
                 </div>
@@ -1047,7 +1057,7 @@
             </div>
             <div class="flex space-x-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button onclick="closeModal('stockModal')" class="flex-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 py-2.5 rounded-xl text-xs font-semibold">မလုပ်ပါ</button>
-                <button onclick="saveStock()" class="flex-1 bg-amber-800 hover:bg-amber-900 text-white py-2.5 rounded-xl text-xs font-semibold shadow">သိမ်းဆည်းမည်</button>
+                <button id="stockSaveButton" onclick="saveStock()" class="flex-1 bg-amber-800 hover:bg-amber-900 text-white py-2.5 rounded-xl text-xs font-semibold shadow">သိမ်းဆည်းမည်</button>
             </div>
         </div>
     </div>
@@ -1207,6 +1217,7 @@
 </div>
 
 <script src="pos-core.js"></script>
+<script src="stock-photos.js"></script>
 <!-- JavaScript Application Logic -->
 <script>
     let currentRole = 'Staff';
@@ -1390,10 +1401,18 @@
         });
 }
     
+    async function openGMLogin() {
+        if (!confirm('GM Mode ဝင်ရန် ယခု Account မှ Sign out လုပ်မည်။ ဆက်လုပ်မလား?')) return;
+        if (ownerSaveBusy) { showToast('Save is pending. Please wait.', 'error'); return; }
+        if (stopFirestoreListener) { stopFirestoreListener(); stopFirestoreListener = null; }
+        try { await auth.signOut(); SanMawPhotos.clear(); location.assign('./operations.html'); }
+        catch { showToast('Could not switch account. Please try again.', 'error'); }
+    }
     function signOutAndSwitchAccount() {
     if (typeof auth !== 'undefined' && auth) {
         if (stopFirestoreListener) { stopFirestoreListener(); stopFirestoreListener = null; }
         auth.signOut().then(() => {
+            clearOwnerSession();
             showToast("အကောင့်မှ ထွက်လိုက်ပါပြီ။", "success");
             
             document.getElementById('startupRoleModal').classList.add('hidden');
@@ -1415,6 +1434,19 @@
     let stopFirestoreListener = null;
     let lastOwnerSnapshot = null;
     let ownerSaveBusy = false;
+    let adminSessionExpiry = 0;
+    function clearOwnerSession() {
+        if(stopFirestoreListener){stopFirestoreListener();stopFirestoreListener=null;}
+        lastOwnerSnapshot=null;adminSessionExpiry=0;currentRole='Staff';isCloudSynced=false;SanMawPhotos.clear();
+        db={stocks:[],sales:[],preorders:[],expenses:[],purchases:[],suppliers:[],workers:[],approvals:[],settings:{adminPin:'',staffPin:''}};
+        updateSyncIndicator(false);renderAll();
+    }
+    async function enforceAdminSession(){
+        if(adminSessionExpiry&&Date.now()>=adminSessionExpiry){clearOwnerSession();await auth.signOut();showToast('Admin session expired after 30 days. Sign in again.','error');return false;}
+        return true;
+    }
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auth?.currentUser)enforceAdminSession().catch(()=>{});});
+    setInterval(()=>{if(auth?.currentUser)enforceAdminSession().catch(()=>{});},60000);
     function stableJson(value) {
         if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
         if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stableJson(value[k])).join(',') + '}';
@@ -1473,24 +1505,26 @@
         }
     }
 
-    function saveData() {
+    function saveData(photoWrite = null) {
         if (!dbFirestore || currentRole !== 'Admin' || !lastOwnerSnapshot || ownerSaveBusy) {
             showToast('Cloud record not ready or another save is pending. Verify and retry.', 'error');
-            return;
+            return Promise.resolve(false);
         }
         const expected = lastOwnerSnapshot;
         const next = JSON.parse(JSON.stringify(db));
         const ref = dbFirestore.collection('sanmaw_furniture_store').doc('main_data');
         ownerSaveBusy = true;
-        dbFirestore.runTransaction(async tx => {
+        const savePromise = dbFirestore.runTransaction(async tx => {
             const latest = await tx.get(ref);
             if (!latest.exists || stableJson(latest.data()) !== expected) throw new Error('pos-conflict');
+            if (photoWrite) { const photoRef=dbFirestore.doc('sanmaw_stock_photos/'+photoWrite.id); if(photoWrite.remove) tx.delete(photoRef); else tx.set(photoRef,{jpeg:photoWrite.jpeg,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}); }
             tx.set(ref,next);
             tx.set(dbFirestore.doc('sanmaw_staff_view/current'), {...SanMawCore.staffView(next,new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon'}).format(new Date())),publishedAt:firebase.firestore.FieldValue.serverTimestamp()});
-        }).then(() => { updateSyncIndicator(true); showToast('Cloud save confirmed.', 'success'); })
-        .catch(() => { updateSyncIndicator(false); showToast('Save not confirmed. Reloading latest data; re-enter only after checking.', 'error'); attachFirestoreListener(); })
+        }).then(() => { if(photoWrite) SanMawPhotos.invalidate(photoWrite.id); updateSyncIndicator(true); showToast('Cloud save confirmed.', 'success'); return true; })
+        .catch(() => { updateSyncIndicator(false); showToast('Save not confirmed. Reloading latest data; re-enter only after checking.', 'error'); attachFirestoreListener(); return false; })
         .finally(() => { ownerSaveBusy = false; });
         updateApprovalBadge();
+        return savePromise;
     }
 
     function promptRoleSwitch() {
@@ -2001,7 +2035,28 @@
         });
     }
 
+    let stockPhotoDraft=null, stockPhotoOldId='', stockPhotoChange='keep', stockPhotoEpoch=0, stockPhotoBusy=false;
+    function showStockPhotoPreview(id,jpeg) {
+        const root=document.getElementById('stockPhotoPreview');root.replaceChildren();
+        if(jpeg){const box=document.createElement('div');box.className='sm-stock-photo preview';const im=document.createElement('img');im.src=SanMawPhotos.validSrc(jpeg);im.alt='Selected product photo';box.append(im);root.append(box);}
+        else root.append(SanMawPhotos.thumbnail(dbFirestore,id,{className:'preview'}));
+    }
+    function resetStockPhoto(id='') {
+        stockPhotoEpoch++;stockPhotoBusy=false;stockPhotoDraft=null;stockPhotoOldId=SanMawPhotos.validId(id)?id:'';stockPhotoChange='keep';
+        document.getElementById('stockPhotoInput').value='';document.getElementById('stockSaveButton').disabled=false;
+        document.getElementById('stockPhotoStatus').textContent='ဓာတ်ပုံတစ်ပုံ အလိုအလျောက် အရွယ်အစားချုံ့သိမ်းမည်။';
+        showStockPhotoPreview(stockPhotoOldId);
+    }
+    async function chooseStockPhoto(input) {
+        const file=input.files[0];if(!file)return;const e=++stockPhotoEpoch;stockPhotoBusy=true;
+        const status=document.getElementById('stockPhotoStatus'),save=document.getElementById('stockSaveButton');save.disabled=true;status.textContent='Photo compressing…';
+        try {const jpeg=await SanMawPhotos.compress(file);if(e!==stockPhotoEpoch)return;stockPhotoDraft=jpeg;stockPhotoChange='replace';showStockPhotoPreview('',jpeg);status.textContent='Photo ready.';}
+        catch(err){if(e!==stockPhotoEpoch)return;status.textContent=err.message;input.value='';}
+        finally {if(e===stockPhotoEpoch){stockPhotoBusy=false;save.disabled=false;}}
+    }
+    function removeStockPhoto(){stockPhotoEpoch++;stockPhotoBusy=false;stockPhotoDraft=null;stockPhotoChange='remove';document.getElementById('stockPhotoInput').value='';document.getElementById('stockSaveButton').disabled=false;document.getElementById('stockPhotoStatus').textContent='Photo will be removed on Save.';showStockPhotoPreview('');}
     function openStockModal() {
+        resetStockPhoto();
         document.getElementById('editStockIndex').value = '';
         document.getElementById('stockSKU').value = '';
         document.getElementById('stockCategory').value = 'ကျွန်း';
@@ -2021,6 +2076,7 @@
 
     function editStock(index) {
         let item = db.stocks[index];
+        resetStockPhoto(item.photoId);
         document.getElementById('editStockIndex').value = index;
         document.getElementById('stockSKU').value = item.sku;
         document.getElementById('stockCategory').value = item.category || 'ကျွန်း';
@@ -2049,59 +2105,22 @@
         document.getElementById('previewMargin').innerText = margin + '%';
     }
 
-    function saveStock() {
-        let index = document.getElementById('editStockIndex').value;
-        let sku = document.getElementById('stockSKU').value.trim();
-        let category = document.getElementById('stockCategory').value;
-        let name = document.getElementById('stockName').value.trim();
-        let qty = parseInt(document.getElementById('stockQty').value) || 0;
-        let salePrice = parseFloat(document.getElementById('stockSalePrice').value) || 0;
-        let cogs = currentRole === 'Admin' ? (parseFloat(document.getElementById('stockCOGS').value) || 0) : 0;
-
-        if(!sku || !name) {
-            showToast("SKU နှင့် Name ထည့်ရန် လိုအပ်ပါသည်။", "error");
-            return;
-        }
-
-        if(index === '') {
-            if (db.stocks.some(st => st.sku.toLowerCase() === sku.toLowerCase())) {
-                showToast("ဤ SKU ကုဒ်သည် စတော့စာရင်းတွင် ရှိပြီးသား ဖြစ်ပါသည်။", "error");
-                return;
-            }
-            db.stocks.push({ sku, category, name, qty, salePrice, cogs });
-            showToast("စတော့ပစ္စည်းအသစ် ထည့်သွင်းပြီးပါပြီ။", "success");
-            saveData();
-            closeModal('stockModal');
-            renderAll();
-        } else {
-            if(currentRole !== 'Admin') {
-                cogs = db.stocks[index].cogs || 0;
-            }
-            let updatedStockObj = { ...db.stocks[index], sku, category, name, qty, salePrice, cogs };
-
-            if (currentRole === 'Admin') {
-                db.stocks[index] = updatedStockObj;
-                showToast("စတော့ပစ္စည်း အောင်မြင်စွာ ပြင်ဆင်ပြီးပါပြီ။", "success");
-                saveData();
-                closeModal('stockModal');
-                renderAll();
-            } else {
-                db.approvals.push({
-                    id: Date.now(),
-                    type: 'stock_edit',
-                    targetId: sku,
-                    targetIndex: parseInt(index),
-                    custName: name,
-                    detail: `စတော့ပြင်ရန်: ${name} (SKU: ${sku})`,
-                    newData: updatedStockObj,
-                    actionType: 'Edit Stock'
-                });
-                saveData();
-                closeModal('stockModal');
-                renderStocks();
-                showToast("Admin ထံသို့ စတော့ပြင်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
-            }
-        }
+    async function saveStock() {
+        if(currentRole!=='Admin'||stockPhotoBusy||ownerSaveBusy||!lastOwnerSnapshot){showToast('Admin Mode and live cloud sync required.', 'error');return;}
+        const index=document.getElementById('editStockIndex').value;
+        const sku=document.getElementById('stockSKU').value.trim(),category=document.getElementById('stockCategory').value,name=document.getElementById('stockName').value.trim();
+        const qty=Number(document.getElementById('stockQty').value),salePrice=Number(document.getElementById('stockSalePrice').value),cogs=Number(document.getElementById('stockCOGS').value)||0;
+        if(!sku||!name||sku.length>80||name.length>250||/[<>&"']/.test(sku+name)||!Number.isSafeInteger(qty)||qty<0||!Number.isFinite(salePrice)||salePrice<0||!Number.isFinite(cogs)||cogs<0){showToast('Check SKU, name, quantity and prices.', 'error');return;}
+        if(db.stocks.some((st,i)=>i!==Number(index===''?-1:index)&&String(st.sku).toLowerCase()===sku.toLowerCase())){showToast('ဤ SKU ကုဒ်သည် စတော့စာရင်းတွင် ရှိပြီးသား ဖြစ်ပါသည်။','error');return;}
+        if(index!==''&&!db.stocks[Number(index)]){showToast('Stock changed. Please reopen and verify.','error');return;}
+        const item={...(index===''?{}:db.stocks[Number(index)]),sku,category,name,qty,salePrice,cogs};
+        let photoWrite=null;
+        if(stockPhotoChange==='replace'&&SanMawPhotos.validPhoto(stockPhotoDraft)){const id=stockPhotoOldId||dbFirestore.collection('sanmaw_stock_photos').doc().id;item.photoId=id;photoWrite={id,jpeg:stockPhotoDraft};}
+        else if(stockPhotoChange==='remove'){delete item.photoId;if(stockPhotoOldId)photoWrite={id:stockPhotoOldId,remove:true};}
+        const btn=document.getElementById('stockSaveButton');btn.disabled=true;
+        if(index==='')db.stocks.push(item);else db.stocks[Number(index)]=item;
+        try{const ok=await saveData(photoWrite);if(ok){closeModal('stockModal');renderAll();resetStockPhoto();}}
+        finally{btn.disabled=false;}
     }
 
     function deleteStock(index) {
@@ -2166,6 +2185,24 @@
             return matchCat && matchKeyword;
         });
 
+        const grouped=document.getElementById('stockViewMode').value==='category';
+        const listPanel=document.getElementById('stockListPanel'),catPanel=document.getElementById('stockCategoryPanel');
+        listPanel.classList.toggle('hidden',grouped);catPanel.classList.toggle('hidden',!grouped);
+        catPanel.replaceChildren();
+        if(grouped){
+            if(!filtered.length){catPanel.textContent='စတော့ပစ္စည်း မရှိသေးပါ။';return;}
+            for(const [category,items] of SanMawPhotos.group(filtered)){
+                const section=document.createElement('section');section.className='sm-stock-group';
+                const h=document.createElement('h3');h.className='font-bold text-base mb-2';h.textContent=category+' ('+items.length+')';section.append(h);
+                const grid=document.createElement('div');grid.className='sm-stock-group-grid';section.append(grid);
+                for(const st of items){const idx=db.stocks.indexOf(st),card=document.createElement('article');card.className='sm-stock-card';
+                    card.append(SanMawPhotos.thumbnail(dbFirestore,st.photoId,{className:'card',label:String(st.name)}));
+                    for(const t of [String(st.name),'SKU: '+st.sku,'Qty: '+st.qty,'Sale: '+Number(st.salePrice).toLocaleString()+' Ks',...(currentRole==='Admin'?['COGS: '+Number(st.cogs||0).toLocaleString()+' Ks','Profit: '+Number(st.salePrice-(st.cogs||0)).toLocaleString()+' Ks']:[])]){const p=document.createElement('p');p.textContent=t;card.append(p);}
+                    if(currentRole==='Admin'){const a=document.createElement('div');a.className='actions';const edit=document.createElement('button');edit.className='rounded-lg bg-slate-200 text-slate-900 p-2 text-xs';edit.textContent='ပြင်';edit.onclick=()=>editStock(idx);a.append(edit);card.append(a);}
+                    grid.append(card);
+                }catPanel.append(section);
+            }return;
+        }
         if (filtered.length === 0) {
             tbody.innerHTML = `<tr><td colspan="7" class="text-center py-6 text-slate-400 text-xs">စတော့ပစ္စည်း မရှိသေးပါ။</td></tr>`;
             return;
@@ -2183,8 +2220,9 @@
             tr.className = "hover:bg-slate-50 transition-colors";
             tr.innerHTML = `
                 <td class="p-3">
-                    <div class="font-bold text-slate-900">${st.name}</div>
-                    <div class="text-[10px] text-slate-400 font-mono">SKU: ${st.sku}</div>
+                    <div class="flex gap-2 items-center"><div class="stock-thumb-slot"></div><div>
+                    <div class="font-bold text-slate-900 dark:text-slate-100 stock-row-name"></div>
+                    <div class="text-[10px] text-slate-400 font-mono stock-row-sku"></div></div></div>
                 </td>
                 <td class="p-3">
                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-900">${st.category || 'General'}</span>
@@ -2205,6 +2243,9 @@
                     </div>
                 </td>
             `;
+            tr.querySelector('.stock-row-name').textContent=String(st.name);
+            tr.querySelector('.stock-row-sku').textContent='SKU: '+st.sku;
+            tr.querySelector('.stock-thumb-slot').append(SanMawPhotos.thumbnail(dbFirestore,st.photoId,{className:'thumb',label:String(st.name)}));
             tbody.appendChild(tr);
         });
     }
@@ -3767,12 +3808,13 @@
             firebase.auth().onAuthStateChanged((user) => {
                 if (user) {
                     // No data is loaded until the server-issued role is verified.
-                    dbFirestore.collection('sanmaw_roles').doc(user.uid).get().then(result => {
+                    dbFirestore.collection('sanmaw_roles').doc(user.uid).get().then(async result => {
                         if (auth.currentUser?.uid !== user.uid) return;
                         const role = result.exists ? result.data().role : null;
                         if (role === 'gm' || role === 'staff') {
                             location.replace('./operations.html');
                         } else if (role === 'admin') {
+                            const token=await user.getIdTokenResult();if(auth.currentUser?.uid!==user.uid)return;adminSessionExpiry=Date.parse(token.authTime)+30*24*60*60*1000;if(!Number.isFinite(adminSessionExpiry)||!await enforceAdminSession())return;
                             document.getElementById('googleLoginModal').classList.add('hidden');
                             document.getElementById('startupRoleModal').classList.remove('hidden');
                             attachFirestoreListener();
@@ -3783,6 +3825,7 @@
                     }).catch(() => { showToast('Unable to verify permissions. Please sign in again.', 'error'); signOutAndSwitchAccount(); });
                 } else {
                     // ❌ မဝင်ရသေးဘူးဆိုမှ Google Login Modal ကို ပြမည်
+                    clearOwnerSession();
                     document.getElementById('googleLoginModal').classList.remove('hidden');
                     document.getElementById('startupRoleModal').classList.add('hidden');
                 }

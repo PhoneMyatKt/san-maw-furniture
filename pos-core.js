@@ -18,8 +18,8 @@ function snapshot(db, role, {from,to}) {
   requireRole(role); date(from); date(to); if(from>to || Date.parse(to)-Date.parse(from)>366*86400000) throw new Error('invalid-range');
   const within = d => typeof d === 'string' && d>=from && d<=to;
   const gm = management(role);
-  const stockKeys = ['sku','category','name','qty','salePrice',...(gm?['cogs']:[])];
-  const stocks = asArray(db.stocks).map(s=>pick(s,stockKeys));
+  const stockKeys = ['sku','category','name','qty','salePrice','photoId',...(gm?['cogs']:[])];
+  const stocks = asArray(db.stocks).map(s=>{const v=pick(s,stockKeys);if(typeof v.photoId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(v.photoId))delete v.photoId;return v;});
   const sales = asArray(db.sales).filter(s=>within(s.date)).map(s=>({...pick(s,['id','custName','itemName','qty','total','paymentType','deliveryType','date','deposit','remaining',...(gm?['totalCogs']:[])]),items:saleItems(s).map(i=>pick(i,['itemName','qty','unitPrice',...(gm?['cogs']:[])]))}));
   const expenses = asArray(db.expenses).filter(e=>within(e.date)).map(e=>pick(e,['id','title','category','paymentType','amount','date']));
   const workers = asArray(db.workers).map(w=>({...pick(w,['id','name','role']),attendance:Object.fromEntries(Object.entries(w.attendance||{}).filter(([d])=>within(d)))}));
@@ -45,7 +45,8 @@ function addRecord(db, role, action, input, id) {
     const sku=string(i.sku,'sku',true,80); if(next.stocks.some(s=>String(s.sku).toLowerCase()===sku.toLowerCase())) throw new Error('duplicate-sku');
     if(!CATEGORIES.has(i.category)) throw new Error('invalid-category');
     if(!management(role) && Object.hasOwn(i,'cogs')) throw new Error('permission-denied');
-    next.stocks.push({sku,category:i.category,name:string(i.name,'name'),qty:positive(i.qty,'quantity',true,true),salePrice:positive(i.salePrice,'price'),cogs:management(role)?positive(i.cogs??0,'cost',false,true):0});
+    if(i.photoId!==undefined&&(typeof i.photoId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(i.photoId)))throw new Error('invalid-photo-reference');
+    next.stocks.push({sku,category:i.category,name:string(i.name,'name'),qty:positive(i.qty,'quantity',true,true),salePrice:positive(i.salePrice,'price'),cogs:management(role)?positive(i.cogs??0,'cost',false,true):0,...(i.photoId?{photoId:i.photoId}:{})});
   }else if(action==='expense'){
     next.expenses.push({id,title:string(i.title,'title'),category:string(i.category,'category'),paymentType:payment(i.paymentType),amount:positive(i.amount,'amount'),date:date(i.date)});
   }else if(action==='sale'){
