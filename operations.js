@@ -214,7 +214,14 @@ async function backupLedger(){
     photos[id]=snap.data().jpeg;
   }));
   const latest=requireLedger(await main().get({source:'server'}));
-  if(JSON.stringify(first)!==JSON.stringify(latest)||e!==epoch||!isManager())throw Error('POS changed during backup; retry after the current save.');
+  // Firestore maps need not be enumerated in the same field order each read.
+  // Compare actual ledger data rather than the serialization's object-key order.
+  const stable=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  const latestLedger=Object.fromEntries(ledgerKeys.map(k=>[k,latest[k]||[]]));
+  const latestSettings={};for(const k of ['mainCapital','pettyCashTarget'])if(typeof latest.settings?.[k]==='number'&&Number.isFinite(latest.settings[k]))latestSettings[k]=latest.settings[k];
+  if(e!==epoch||!isManager())throw Error('Account changed during backup; sign in again.');
+  const changed=ledgerKeys.filter(k=>stable(ledger[k])!==stable(latestLedger[k]));
+  if(changed.length||stable(safeSettings)!==stable(latestSettings))throw Error('POS changed during backup ('+(changed.join(', ')||'financial settings')+'); retry after the current save.');
   const bundle={schema:'san-maw-ledger-backup-v1',createdAt:new Date().toISOString(),businessDate:today(),ledger,financialSettings:safeSettings,photos,counts:Object.fromEntries(ledgerKeys.map(k=>[k,ledger[k].length]))};
   const blob=new Blob([JSON.stringify(bundle)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');
   a.href=url;a.download='San-Maw-POS-Backup-'+bundle.businessDate+'-'+bundle.createdAt.slice(11,19).replaceAll(':','')+'Z.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
