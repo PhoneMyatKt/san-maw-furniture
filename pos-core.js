@@ -47,6 +47,16 @@ function applyStockChange(db,role,action,input,photoId){
   }else throw Error('permission-denied');
   return next;
 }
+// An owner-authorized direct GM correction preserves historical sale costs.
+function applyDirectStockChange(db,role,action,input,photoId){
+  if(role!=='gm')throw Error('permission-denied');
+  const idx=asArray(db.stocks).findIndex(s=>s.sku===input.targetSku);
+  if(idx<0)throw Error('unknown-stock');
+  if(num(db.stocks[idx].cogs)!==input.beforeCogs)throw Error('stock-cost-changed-reopen');
+  const next=applyStockChange(db,role,action,input,photoId);
+  if(action==='stock_edit')next.stocks[idx].cogs=positive(input.cogs,'cogs',false,true);
+  return next;
+}
 // Cash received is the existing POS revenue basis; booked sales and unpaid balances
 // are shown separately so deposits are not mistaken for full receipts.
 function financial(sales,expenses,purchases,deliveries){
@@ -136,6 +146,6 @@ function addRecord(db, role, action, input, id) {
 }
 function staffView(db,to){date(to);const from=new Date(Date.parse(to)-365*86400000).toISOString().slice(0,10);const v=snapshot(db,'staff',{from,to});const nextYear=new Date(Date.parse(to)+365*86400000).toISOString().slice(0,10);v.deliveries.push(...snapshot(db,'staff',{from:to,to:nextYear}).deliveries.filter(p=>p.pickupDate>to));return v;}
 function nextRecordId(db, now=Date.now()){const ids=['sales','expenses','workers','preorders','purchases','suppliers'].flatMap(k=>asArray(db[k]).map(r=>Number(r.id)).filter(Number.isSafeInteger));return ids.reduce((n,id)=>Math.max(n,id+1),now);}
-const core={snapshot,addRecord,requireRole,staffView,nextRecordId,soldStock,stockFingerprint,applyStockChange,financial};
+const core={snapshot,addRecord,requireRole,staffView,nextRecordId,soldStock,stockFingerprint,applyStockChange,applyDirectStockChange,financial};
 if (typeof module==='object' && module.exports) module.exports=core;
 else window.SanMawCore=core;

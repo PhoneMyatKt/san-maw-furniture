@@ -42,21 +42,23 @@ service cloud.firestore {
     function matchesBefore(st,b) {
       return st.sku == b.sku && st.name == b.name && st.category == b.category && st.qty == b.qty && st.salePrice == b.salePrice && st.get('photoId','') == b.photoId;
     }
-    function validGmStockEdit(old, next, p) {
-      return next.diff(old).affectedKeys().hasOnly(['sku','name','category','qty','salePrice','photoId']) &&
+    function validGmStockEdit(old, next, p, direct) {
+      return next.diff(old).affectedKeys().hasOnly(direct ? ['sku','name','category','qty','salePrice','photoId','cogs'] : ['sku','name','category','qty','salePrice','photoId']) &&
+        (!direct || next.cogs == p.cogs) &&
         next.sku == p.sku && next.name == p.name && next.category == p.category && next.qty == p.qty && next.salePrice == p.salePrice &&
         (('jpeg' in p && nonempty(next.get('photoId',''),80)) ||
          (!('jpeg' in p) && ((p.get('removePhoto',false) && !('photoId' in next)) ||
          (!p.get('removePhoto',false) && next.get('photoId','') == old.get('photoId','')))));
     }
-    function correctionShape(marker, row) {
+    function correctionShape(marker, row, direct) {
       let oldStocks = resource.data.stocks;
       let newStocks = request.resource.data.stocks;
       let oldStock = oldStocks[marker.index];
       return matchesBefore(oldStock,row.payload.before) && oldStock.sku == row.payload.targetSku &&
+        (!direct || oldStock.get('cogs',0) == row.payload.beforeCogs) &&
         ((row.action == 'stock_delete' && newStocks.size() == oldStocks.size()-1 && newStocks == oldStocks.removeAll([oldStock]) &&
             request.resource.data.sales.size() == resource.data.sales.size()) ||
-         (row.action == 'stock_edit' && newStocks.size() == oldStocks.size() && validGmStockEdit(oldStock,newStocks[marker.index],row.payload) &&
+         (row.action == 'stock_edit' && newStocks.size() == oldStocks.size() && validGmStockEdit(oldStock,newStocks[marker.index],row.payload,direct) &&
             newStocks.removeAll([newStocks[marker.index]]) == oldStocks.removeAll([oldStock]) && request.resource.data.sales == resource.data.sales));
     }
     function gmStockCorrection(marker) {
@@ -65,19 +67,39 @@ service cloud.firestore {
       return marker.keys().hasOnly(['id','index','action']) && marker.index is int && marker.index >= 0 && marker.index < resource.data.stocks.size() &&
         before.status == 'pending' && after.status == 'accepted' && after.processedBy == request.auth.uid && after.processedAt == request.time &&
         before.action == marker.action && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','lastStockApproval']) &&
-        correctionShape(marker,before);
+        correctionShape(marker,before,false);
     }
     function gmApprovedLedger(entryId) {
       let m = getAfter(ledgerPath()).data.get('lastStockApproval',{});
       return m.get('id','') == entryId && m.get('action','') == resource.data.action &&
         get(ledgerPath()).data.get('lastStockApproval',{}) != m;
     }
+    // Every direct GM stock correction creates a permanent transaction-linked audit record.
+    function directStockPath(id) { return /databases/$(database)/documents/sanmaw_gm_stock_actions/$(id); }
+    function directStockPayload(a,p) {
+      return p is map && nonempty(p.targetSku,80) && stockBefore(p.before) && p.before.sku == p.targetSku && nonneg(p.beforeCogs) && (
+        (a == 'stock_delete' && p.keys().hasOnly(['targetSku','before','beforeCogs'])) ||
+        (a == 'stock_edit' && p.keys().hasOnly(['targetSku','before','beforeCogs','sku','name','category','qty','salePrice','cogs','jpeg','removePhoto']) && nonneg(p.cogs) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice) && (!('jpeg' in p) || jpeg(p.jpeg)) && (!('removePhoto' in p) || p.removePhoto is bool) && !('jpeg' in p && p.get('removePhoto',false)))
+      );
+    }
+    function gmDirectStockCorrection(marker) {
+      let r = getAfter(directStockPath(marker.id)).data;
+      return marker.keys().hasOnly(['id','index','action']) && marker.index is int && marker.index >= 0 && marker.index < resource.data.stocks.size() &&
+        !exists(directStockPath(marker.id)) && r.actorUid == request.auth.uid && r.processedAt == request.time && r.action == marker.action &&
+        directStockPayload(r.action,r.payload) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','lastGmStockAction']) &&
+        correctionShape(marker,r,true);
+    }
+    function gmDirectLedger(id) {
+      let m = getAfter(ledgerPath()).data.get('lastGmStockAction',{});
+      return m.get('id','') == id && m.get('action','') == request.resource.data.action &&
+        get(ledgerPath()).data.get('lastGmStockAction',{}) != m;
+    }
     // Source of truth includes financial data. Staff must never be able to read it.
     match /sanmaw_furniture_store/main_data {
       allow get: if manager();
       allow list: if false;
       allow create: if admin();
-      allow update: if admin() || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size()) || (gm() && gmStockCorrection(request.resource.data.lastStockApproval));
+      allow update: if admin() || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && 'lastStockApproval' in request.resource.data && gmStockCorrection(request.resource.data.lastStockApproval)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && 'lastGmStockAction' in request.resource.data && gmDirectStockCorrection(request.resource.data.lastGmStockAction));
       allow delete: if false;
     }
     // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
@@ -120,6 +142,15 @@ service cloud.firestore {
       allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && stockRequest(request.resource.data.action,request.resource.data.payload);
       allow update: if staffMayDismiss() || (manager() && (admin() || request.resource.data.status == 'rejected' || gmApprovedLedger(entryId)) && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid);
       allow delete: if false;
+    }
+    match /sanmaw_gm_stock_actions/{id} {
+      allow get: if admin() || (gm() && id.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
+      allow list: if admin();
+      allow create: if gm() && id.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') &&
+        request.resource.data.keys().hasOnly(['actorUid','action','payload','processedAt']) &&
+        request.resource.data.actorUid == request.auth.uid && request.resource.data.processedAt == request.time &&
+        directStockPayload(request.resource.data.action,request.resource.data.payload) && gmDirectLedger(id);
+      allow update, delete: if false;
     }
     match /sanmaw_stock_photos/{photoId} {
       allow get: if manager() || staff();
