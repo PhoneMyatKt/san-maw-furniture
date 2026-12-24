@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.8)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.9)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1220,6 +1220,7 @@
 <script src="stock-photos.js"></script>
 <!-- JavaScript Application Logic -->
 <script>
+    const businessDate = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     let currentRole = 'Staff';
     let activeTab = 'stock';
     let currentSaleForVoucher = null;
@@ -1791,9 +1792,9 @@
 
         // အကယ်၍ Month Filter တွင် မရွေးရသေးပါက လက်ရှိလ (Current Month) ကို အလိုအလျောက် သတ်မှတ်မည်
         if (monthFilterInput && !monthFilterInput.value) {
-            monthFilterInput.value = new Date().toISOString().slice(0, 7);
+            monthFilterInput.value = businessDate().slice(0, 7);
         }
-        let targetMonth = monthFilterInput ? monthFilterInput.value : new Date().toISOString().slice(0, 7);
+        let targetMonth = monthFilterInput ? monthFilterInput.value : businessDate().slice(0, 7);
 
         grid.innerHTML = '';
 
@@ -1849,7 +1850,7 @@
         if (dateTargetInput) {
             if (periodFilter === 'daily' || periodFilter === 'weekly') {
                 dateTargetInput.classList.remove('hidden');
-                if (!dateTargetInput.value) dateTargetInput.value = new Date().toISOString().split('T')[0];
+                if (!dateTargetInput.value) dateTargetInput.value = businessDate();
             } else {
                 dateTargetInput.classList.add('hidden');
             }
@@ -1858,7 +1859,7 @@
         if (monthTargetInput) {
             if (periodFilter === 'monthly') {
                 monthTargetInput.classList.remove('hidden');
-                if (!monthTargetInput.value) monthTargetInput.value = new Date().toISOString().slice(0, 7);
+                if (!monthTargetInput.value) monthTargetInput.value = businessDate().slice(0, 7);
             } else {
                 monthTargetInput.classList.add('hidden');
             }
@@ -2126,10 +2127,11 @@
     function deleteStock(index) {
         let st = db.stocks[index];
        if (currentRole === 'Admin') {
-            db.sales = db.sales.filter(s => {
-                let items = getNormalizedSaleItems(s);
-                return !items.some(it => it.stockIndex === index);
-            });
+            if (db.sales.some(s => getNormalizedSaleItems(s).some(it => Number(it.stockIndex) === Number(index) && it.stockIndex !== null && it.stockIndex !== undefined))) {
+                showToast('အရောင်းမှတ်တမ်းရှိသော Stock ကို ဖျက်၍မရပါ။ လက်ကျန် Qty ကို တကယ့်လက်ကျန်အတိုင်း ပြင်ပါ။','error');
+                return;
+            }
+            if (!confirm('ဖျက်မည့် Stock: '+String(st.name)+' ('+String(st.sku)+')။ ဖျက်ရန် အတည်ပြုပါ။')) return;
             db.sales.forEach(s => {
                 if (s.stockIndex !== null && s.stockIndex !== undefined && s.stockIndex > index) {
                     s.stockIndex -= 1;
@@ -2146,7 +2148,7 @@
             db.stocks.splice(index, 1);
             saveData();
             renderAll();
-            showToast("ပစ္စည်းစာရင်းနှင့် ဆက်စပ်အရောင်းမှတ်တမ်းများ ဖယ်ရှားပြီးပါပြီ။", "success");
+            showToast("Stock စာရင်းမှ ဖယ်ရှားထားပါသည်။ အရောင်းမှတ်တမ်း မဖျက်ပါ။", "success");
         } else {
             if (db.approvals.some(a => a.type === 'stock' && (a.targetId === st.sku || a.custName === st.name))) {
                 showToast("Admin ဖျက်ရန် ခွင့်ပြုချက် တောင်းဆိုထားပြီး ဖြစ်ပါသည်။", "error");
@@ -2326,7 +2328,7 @@
             document.getElementById('salePaymentType').value = s.paymentType || 'Cash';
             document.getElementById('saleDeliveryType').value = s.deliveryType || 'Full Paid';
             document.getElementById('saleDeposit').value = s.deposit || 0;
-            document.getElementById('saleDate').value = s.date || new Date().toISOString().split('T')[0];
+            document.getElementById('saleDate').value = s.date || businessDate();
             document.getElementById('saleModalTitle').innerText = 'အရောင်းစာရင်း ပြင်ဆင်ရန်';
             currentSaleItems = JSON.parse(JSON.stringify(getNormalizedSaleItems(s)));
         } else {
@@ -2337,7 +2339,7 @@
             document.getElementById('salePaymentType').value = 'Cash';
             document.getElementById('saleDeliveryType').value = 'Full Paid';
             document.getElementById('saleDeposit').value = '';
-            document.getElementById('saleDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('saleDate').value = businessDate();
             document.getElementById('saleModalTitle').innerText = 'အရောင်းအသစ် သွင်းရန်';
             currentSaleItems = [];
         }
@@ -2532,7 +2534,7 @@
         let paymentType = document.getElementById('salePaymentType').value || 'Cash';
         let deliveryType = document.getElementById('saleDeliveryType').value || 'Full Paid';
         let deposit = parseFloat(document.getElementById('saleDeposit').value) || 0;
-        let date = document.getElementById('saleDate').value || new Date().toISOString().split('T')[0];
+        let date = document.getElementById('saleDate').value || businessDate();
 
         let stockDelta = {};
         if (editIndex !== '' && db.sales[editIndex]) {
@@ -2849,7 +2851,7 @@
             document.getElementById('expCategory').value = ex.category || 'ကားခ';
             document.getElementById('expPaymentType').value = ex.paymentType || 'Cash';
             document.getElementById('expAmount').value = ex.amount || '';
-            document.getElementById('expDate').value = ex.date || new Date().toISOString().split('T')[0];
+            document.getElementById('expDate').value = ex.date || businessDate();
             document.getElementById('expenseModalTitle').innerText = 'ဆိုင်သုံးစရိတ် ပြင်ဆင်ရန်';
         } else {
             document.getElementById('editExpenseIndex').value = '';
@@ -2857,7 +2859,7 @@
             document.getElementById('expCategory').value = 'ကားခ';
             document.getElementById('expPaymentType').value = 'Cash';
             document.getElementById('expAmount').value = '';
-            document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('expDate').value = businessDate();
             document.getElementById('expenseModalTitle').innerText = 'ဆိုင်သုံးစရိတ် အသစ်ထည့်ရန်';
         }
         document.getElementById('expenseModal').classList.remove('hidden');
@@ -2869,7 +2871,7 @@
         let category = document.getElementById('expCategory').value;
         let paymentType = document.getElementById('expPaymentType').value || 'Cash';
         let amount = parseFloat(document.getElementById('expAmount').value) || 0;
-        let date = document.getElementById('expDate').value || new Date().toISOString().split('T')[0];
+        let date = document.getElementById('expDate').value || businessDate();
 
         if (!title || amount <= 0) {
             showToast("ခေါင်းစဉ်နှင့် ပမာဏ မှန်ကန်စွာ ထည့်ပါ။", "error");
@@ -3055,7 +3057,7 @@
             document.getElementById('purchSupplier').value = p.supplier || '';
             document.getElementById('purchPaymentType').value = p.paymentType || 'Cash';
             document.getElementById('purchAmount').value = p.amount || '';
-            document.getElementById('purchDate').value = p.date || new Date().toISOString().split('T')[0];
+            document.getElementById('purchDate').value = p.date || businessDate();
             document.getElementById('purchaseModalTitle').innerText = 'ကုန်ဝယ်စရိတ် ပြင်ဆင်ရန်';
         } else {
             document.getElementById('editPurchaseIndex').value = '';
@@ -3063,7 +3065,7 @@
             document.getElementById('purchSupplier').value = '';
             document.getElementById('purchPaymentType').value = 'Cash';
             document.getElementById('purchAmount').value = '';
-            document.getElementById('purchDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('purchDate').value = businessDate();
             document.getElementById('purchaseModalTitle').innerText = 'ကုန်ဝယ်စရိတ် အသစ်ထည့်ရန်';
         }
         document.getElementById('purchaseModal').classList.remove('hidden');
@@ -3076,7 +3078,7 @@
         let supplier = document.getElementById('purchSupplier').value.trim();
         let paymentType = document.getElementById('purchPaymentType').value || 'Cash';
         let amount = parseFloat(document.getElementById('purchAmount').value) || 0;
-        let date = document.getElementById('purchDate').value || new Date().toISOString().split('T')[0];
+        let date = document.getElementById('purchDate').value || businessDate();
 
         if (!title || amount <= 0) {
             showToast("ကုန်ပစ္စည်းအမည်နှင့် ပမာဏ မှန်ကန်စွာ ထည့်ပါ။", "error");
@@ -3184,7 +3186,7 @@
         document.getElementById('preCustPhone').value = '';
         document.getElementById('preWhere').value = '';
         document.getElementById('preNote').value = '';
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = businessDate();
         document.getElementById('preDate').value = todayStr;
         autoFillDayOfWeek();
         document.getElementById('preorderModalTitle').innerText = 'Deli List အသစ်ထည့်ရန်';
@@ -3198,7 +3200,7 @@
         document.getElementById('preCustPhone').value = p.phone || p.custPhone || '';
         document.getElementById('preWhere').value = p.where || p.location || p.custAddress || '';
         document.getElementById('preNote').value = p.note || p.itemDesc || '';
-        document.getElementById('preDate').value = p.pickupDate || p.date || new Date().toISOString().split('T')[0];
+        document.getElementById('preDate').value = p.pickupDate || p.date || businessDate();
         if (p.day) {
             document.getElementById('preDay').value = p.day;
         } else {
@@ -3213,7 +3215,7 @@
         let custName = document.getElementById('preCustName').value.trim();
         let phone = document.getElementById('preCustPhone').value.trim();
         let where = document.getElementById('preWhere').value.trim();
-        let pickupDate = document.getElementById('preDate').value || new Date().toISOString().split('T')[0];
+        let pickupDate = document.getElementById('preDate').value || businessDate();
         let day = document.getElementById('preDay').value;
         let note = document.getElementById('preNote').value.trim();
 
@@ -3604,9 +3606,9 @@
         if (!container) return;
 
         if (dateInput && !dateInput.value) {
-            dateInput.value = new Date().toISOString().split('T')[0];
+            dateInput.value = businessDate();
         }
-        let targetDate = dateInput ? dateInput.value : new Date().toISOString().split('T')[0];
+        let targetDate = dateInput ? dateInput.value : businessDate();
 
         container.innerHTML = '';
         if (db.workers.length === 0) {
@@ -3617,7 +3619,7 @@
         db.workers.forEach((w) => {
             let idx = db.workers.indexOf(w);
             if (!w.attendance) w.attendance = {};
-            let status = w.attendance[targetDate] || 'present';
+            let status = w.attendance[targetDate] || 'not recorded';
 
             let card = document.createElement('div');
             card.className = "bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3";
