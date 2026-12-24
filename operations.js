@@ -160,15 +160,50 @@ async function refresh(){
   await refreshQueue();
  }catch(err){if(e!==epoch)return;data=null;$('app').hidden=true;status('Unable to read POS records: '+String(err.message||'Check permissions or connectivity.'));}
 }
+// Paginate all the user's own requests so older dismissed items cannot hide new pending entries.
+async function ownQueue(collection,uid){
+ const query=collection.where('actorUid','==',uid);const records=[];let last=null;
+ do{const page=await (last?query.startAfter(last):query).limit(100).get();records.push(...page.docs);last=page.docs.length===100?page.docs[page.docs.length-1]:null;}while(last);
+ return records;
+}
+const terminalStatus=s=>s==='accepted'||s==='rejected';
+async function dismissOwnProcessed(collection,docId,button){
+ if(!role||isManager()||!await requireSession())return;
+ if(!confirm('Approved / Rejected request ကို Staff စာရင်းမှ ဖယ်ရှားမည်။ မူရင်းမှတ်တမ်း မဖျက်ပါ။'))return;
+ const e=epoch,uid=auth.currentUser.uid,ref=collection.doc(docId);button.disabled=true;
+ try{
+  await store.runTransaction(async tx=>{
+    const row=requireData(await tx.get(ref));
+    if(row.actorUid!==uid||!terminalStatus(row.status))throw Error('Only your own approved or rejected records can be removed.');
+    if(!row.staffDismissedAt)tx.update(ref,{staffDismissedAt:serverTime()});
+  });
+  if(e===epoch){await refreshQueue();$('staffOutcome').textContent='ပြီးဆုံးသော Approval မှတ်တမ်းကို စာရင်းမှ ဖယ်ရှားပြီးပါပြီ။';$('staffOutcome').hidden=false;}
+ }catch(err){if(e===epoch){$('staffOutcome').textContent='မဖယ်ရှားနိုင်ပါ: '+String(err.message||'Unknown error');$('staffOutcome').hidden=false;}}
+ finally{button.disabled=false;}
+}
 async function refreshQueue(){
- const e=epoch,uid=auth.currentUser.uid;
- const q=isManager()?entries().where('status','==','pending'):entries().where('actorUid','==',uid);
- const result=await q.limit(100).get();const extra=isManager()?[]:(await stockApprovals().where('actorUid','==',uid).limit(100).get()).docs;if(e!==epoch)return;
- const root=$('queue');root.replaceChildren();$('queueHint').textContent=isManager()?'Review staff submissions; accepting atomically updates the ledger and staff view.':'New staff submissions are queued until a manager accepts them.';
- const count=[...result.docs,...extra].filter(d=>d.data().status==='pending').length;$('queueCount').textContent=String(count);$('queueCount').hidden=count===0;if(result.empty&&!extra.length){empty(root,'No submissions.');return;}
- for(const doc of [...result.docs,...extra]){const row=doc.data();const card=make('section');card.append(make('p',`${labels[row.action]||row.action} · ${stockChange(row.action)?'Admin approval · ':''}${row.status} · ${row.submittedAt?.toDate?.().toLocaleString()||''}`));const safePayload={...row.payload};if(safePayload.jpeg){const img=make('img');img.alt='Submitted product photo';img.src=SanMawPhotos.validSrc(safePayload.jpeg);img.style.cssText='max-width:150px;border-radius:8px';card.append(img);delete safePayload.jpeg;}const dl=make('dl');for(const [k,v] of Object.entries(safePayload)){dl.append(make('dt',k),make('dd',typeof v==='object'?Object.entries(v).map(([key,val])=>key+': '+val).join(' · '):String(v)));}card.append(dl);if(row.reason)card.append(make('p',row.reason));if(isManager()&&row.status==='pending'){
- const accept=make('button','Accept');accept.onclick=()=>resolveEntry(doc.id,true,accept);card.append(accept);const reject=make('button','Reject');reject.className='reject';reject.onclick=()=>resolveEntry(doc.id,false,reject);card.append(reject);
- }root.append(card);}
+ const e=epoch,uid=auth.currentUser.uid,gm=isManager();
+ let docs=[];
+ if(gm){const result=await entries().where('status','==','pending').limit(100).get();docs=result.docs.map(doc=>({doc,source:entries()}));}
+ else{const [normal,stock]=await Promise.all([ownQueue(entries(),uid),ownQueue(stockApprovals(),uid)]);docs=[...normal.map(doc=>({doc,source:entries()})),...stock.map(doc=>({doc,source:stockApprovals()}))].filter(({doc})=>!doc.data().staffDismissedAt);}
+ if(e!==epoch)return;
+ const root=$('queue');root.replaceChildren();$('queueHint').textContent=gm?'Review staff submissions; accepting atomically updates the ledger and staff view.':'Pending requests remain visible. Approved / Rejected requests can be removed from your list; audit history is retained.';
+ const count=docs.filter(({doc})=>doc.data().status==='pending').length;$('queueCount').textContent=String(count);$('queueCount').hidden=count===0;if(!docs.length){empty(root,'No submissions.');return;}
+ for(const {doc,source} of docs){
+   const row=doc.data(),card=make('section'),label=row.status==='accepted'?'Approved':row.status==='rejected'?'Rejected':'Pending';
+   card.append(make('p',`${labels[row.action]||row.action} · ${stockChange(row.action)?'Admin approval · ':''}${label} · ${row.submittedAt?.toDate?.().toLocaleString()||''}`));
+   const safePayload={...row.payload};
+   if(safePayload.jpeg){const img=make('img');img.alt='Submitted product photo';img.src=SanMawPhotos.validSrc(safePayload.jpeg);img.style.cssText='max-width:150px;border-radius:8px';card.append(img);delete safePayload.jpeg;}
+   const dl=make('dl');for(const [k,v] of Object.entries(safePayload)){dl.append(make('dt',k),make('dd',typeof v==='object'&&v!==null?Object.entries(v).map(([key,val])=>key+': '+val).join(' · '):String(v)));}
+   card.append(dl);if(row.reason)card.append(make('p',row.reason));
+   if(gm&&row.status==='pending'){
+    const accept=make('button','Accept');accept.onclick=()=>resolveEntry(doc.id,true,accept);card.append(accept);
+    const reject=make('button','Reject');reject.className='reject';reject.onclick=()=>resolveEntry(doc.id,false,reject);card.append(reject);
+   }else if(!gm&&row.actorUid===uid&&terminalStatus(row.status)){
+    const dismiss=make('button','ဖယ်ရှားရန် (Remove)');dismiss.className='secondary';dismiss.title='Staff list only; audit record retained';dismiss.onclick=()=>dismissOwnProcessed(source,doc.id,dismiss);card.append(dismiss);
+   }
+   root.append(card);
+ }
 }
 function staffInput(action,p,photoId){const {jpeg,...rest}=p;if(action==='sale')return {...rest,items:[{sku:p.sku,qty:p.qty,unitPrice:p.unitPrice}]};if(action==='stock'&&jpeg){if(!SanMawPhotos.validPhoto(jpeg))throw Error('Invalid product photo.');return {...rest,photoId};}return rest;}
 function storePhoto(tx,action,input,id){if(action==='stock'&&input.jpeg){if(!SanMawPhotos.validPhoto(input.jpeg)||!SanMawPhotos.validId(id))throw Error('Invalid product photo.');tx.set(store.doc('sanmaw_stock_photos/'+id),{jpeg:input.jpeg,updatedAt:serverTime()});}}
@@ -211,5 +246,5 @@ try{
 $('entry').addEventListener('submit',async e=>{e.preventDefault();if(submitting)return;submitting=true;$('save').disabled=true;try{await submitRecord(e);}finally{submitting=false;$('save').disabled=false;}});
 $('stockMode').addEventListener('change',renderStocks);$('stockFilter').addEventListener('change',renderStocks);$('stockSearch').addEventListener('input',renderStocks);
 $('range').addEventListener('submit',async e=>{e.preventDefault();await refresh();showFields();});$('action').addEventListener('change',showFields);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await auth.signInWithEmailAndPassword(f.get('email'),f.get('password'));e.target.reset();}catch{status('Login failed. Check credentials.');}});$('signOut').addEventListener('click',()=>auth.signOut());
-try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account is assigned to GM Mode only. Use the GM portal.');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
+try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account verified. Opening GM Mode…');location.replace('./operations.html');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
 })();

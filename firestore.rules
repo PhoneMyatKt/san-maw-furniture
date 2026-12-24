@@ -50,13 +50,22 @@ service cloud.firestore {
       allow create, update: if manager() && request.resource.data.keys().hasOnly(['role','from','to','stocks','sales','expenses','workers','deliveries','purchases','suppliers','publishedAt']) && request.resource.data.role == 'staff' && request.resource.data.publishedAt == request.time;
       allow list, delete: if false;
     }
+    // A submitter may hide their own processed request from Staff Mode only.
+    // The request status, payload, processor and canonical records remain immutable.
+    function staffMayDismiss() {
+      return submitter() && resource.data.actorUid == request.auth.uid
+        && resource.data.status in ['accepted','rejected']
+        && !('staffDismissedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffDismissedAt'])
+        && request.resource.data.staffDismissedAt == request.time;
+    }
     // Staff can submit append-only proposed records, not change canonical stock/costs or other users' submissions.
     match /sanmaw_staff_entries/{entryId} {
       allow get: if gm() || (submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
       allow list: if gm() || (submitter() && resource.data.actorUid == request.auth.uid);
 
       allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && payloadValid(request.resource.data.action,request.resource.data.payload);
-      allow update: if gm() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid;
+      allow update: if staffMayDismiss() || (gm() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid);
       allow delete: if false;
     }
     function stockBefore(p) {
@@ -73,7 +82,7 @@ service cloud.firestore {
       allow get: if admin() || (staff() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
       allow list: if admin() || (staff() && resource.data.actorUid == request.auth.uid);
       allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && stockRequest(request.resource.data.action,request.resource.data.payload);
-      allow update: if admin() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid;
+      allow update: if staffMayDismiss() || (admin() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid);
       allow delete: if false;
     }
     match /sanmaw_stock_photos/{photoId} {
