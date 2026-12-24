@@ -94,12 +94,27 @@ service cloud.firestore {
       return m.get('id','') == id && m.get('action','') == request.resource.data.action &&
         get(ledgerPath()).data.get('lastGmStockAction',{}) != m;
     }
+    // Guard legacy and current clients from accidental whole-ledger overwrite.
+    // One legitimate individual record deletion remains allowed per list.
+    function protectedLedgerList(key) {
+      let prior = resource.data.get(key, []);
+      let next = request.resource.data.get(key, []);
+      return prior is list && next is list && next.size() >= prior.size() - 1;
+    }
+    function ledgerIntegrity() {
+      return request.resource.data.keys().hasAll(resource.data.keys()) &&
+        protectedLedgerList('stocks') && protectedLedgerList('sales') &&
+        protectedLedgerList('expenses') && protectedLedgerList('preorders') &&
+        protectedLedgerList('purchases') && protectedLedgerList('suppliers') &&
+        protectedLedgerList('workers') && protectedLedgerList('approvals');
+    }
     // Source of truth includes financial data. Staff must never be able to read it.
     match /sanmaw_furniture_store/main_data {
       allow get: if manager();
       allow list: if false;
-      allow create: if admin();
-      allow update: if admin() || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && 'lastStockApproval' in request.resource.data && gmStockCorrection(request.resource.data.lastStockApproval)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && 'lastGmStockAction' in request.resource.data && gmDirectStockCorrection(request.resource.data.lastGmStockAction));
+      // The initialized production ledger must never be silently recreated by a client.
+      allow create: if false;
+      allow update: if (admin() && ledgerIntegrity()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && 'lastStockApproval' in request.resource.data && gmStockCorrection(request.resource.data.lastStockApproval)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && 'lastGmStockAction' in request.resource.data && gmDirectStockCorrection(request.resource.data.lastGmStockAction));
       allow delete: if false;
     }
     // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
