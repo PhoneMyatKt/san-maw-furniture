@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.26)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.27)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -125,7 +125,7 @@
     </style>
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
-<link rel="stylesheet" href="pos-premium-ui.css?v=3.4.26">
+<link rel="stylesheet" href="pos-premium-ui.css?v=3.4.27">
 </head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
@@ -134,7 +134,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.26)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.27)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -604,7 +604,20 @@
                 </div>
                 <div class="text-left sm:text-right bg-amber-950/80 dark:bg-slate-900/80 px-3 py-1.5 rounded-xl border border-amber-700/60 w-full sm:w-auto">
                     <span class="text-[9px] text-amber-300 block font-semibold">Net Cash Flow · all methods (received − expenses − purchases)</span>
-                    <div id="expectedCashDisplay" class="text-base font-extrabold text-amber-100">0 Ks</div><div class="text-xs mt-2">Cash-method net change: <strong id="cashMethodNet">0 Ks</strong></div><label class="block mt-2 text-xs">Opening physical cash (optional)<input id="openingPhysicalCash" type="number" min="0" step="any" placeholder="Opening cash unknown" oninput="renderReportDashboard()" class="w-full rounded-xl border border-slate-200 bg-white text-slate-900 p-2"></label><div class="text-xs mt-2">Expected cash: <strong id="physicalExpectedCash">Unknown</strong></div>
+                    <div id="expectedCashDisplay" class="text-base font-extrabold text-amber-100">0 Ks</div><div id="adminOpeningCashPanel" class="opening-cash-panel">
+  <p class="opening-cash-date" data-cash-date>Select Daily (one date)</p>
+  <div class="opening-cash-metrics">
+   <span>Confirmed opening cash / မနက်ဖွင့် ငွေသား: <strong data-cash-confirmed>Unknown</strong></span>
+   <span>Cash-method net change: <strong id="cashMethodNet" data-cash-net>Unknown</strong></span>
+   <span class="opening-cash-expected">Expected cash / ညနေလက်ကျန်: <strong id="physicalExpectedCash" data-cash-expected>Unknown</strong></span>
+  </div>
+  <label for="openingPhysicalCash">Counted opening physical cash (Ks) / မနက်ဖွင့် ငွေသား</label>
+  <div class="opening-cash-actions"><input id="openingPhysicalCash" data-cash-amount type="number" min="0" max="1000000000000" step="any" inputmode="decimal" placeholder="Opening cash unknown" autocomplete="off" disabled>
+   <button type="button" data-cash-save disabled>Save opening cash</button><button type="button" data-cash-reload class="secondary" disabled>Reload</button></div>
+  <p class="opening-cash-status" role="status" data-cash-status>Select one business date. No amount is assumed.</p>
+  <small>Confirmed cash + recorded Cash-method net movement. Excludes K Pay / UAB Pay / Banking; not a sale or expense.</small>
+  <details data-cash-detail hidden><summary>Confirmed amount &amp; correction history</summary><ul data-cash-history></ul></details>
+ </div>
                 </div>
             </div>
         </div>
@@ -1262,6 +1275,7 @@
 <script src="pos-core.js?v=3.4.23"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
+<script src="opening-cash.js?v=3.4.27"></script>
 <!-- JavaScript Application Logic -->
 <script>
     const businessDate = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -1489,7 +1503,9 @@
     let lastVerifiedLedger = null;
     let ownerSaveBusy = false;
     let adminSessionExpiry = 0;
+    let ownerOpeningCash=null;
     function clearOwnerSession() {
+        ownerOpeningCash?.reset();
         secureStockApprovalCount=0;
         document.getElementById('secureStockApprovalList')?.replaceChildren();
         if(stopFirestoreListener){stopFirestoreListener();stopFirestoreListener=null;}
@@ -1775,6 +1791,7 @@
             return;
         }
 
+        if(tabId!=='report')ownerOpeningCash?.reset();
         activeTab = tabId;
 
         document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
@@ -1809,7 +1826,7 @@
 
         if(tabId==='approval')refreshSecureStockApprovals();
         if (tabId === 'report') {
-            renderReportDashboard();
+            renderReportDashboard(true);
         } else if (tabId === 'suppliers') {
             renderSuppliers();
         } else if (tabId === 'purchases') {
@@ -1957,8 +1974,17 @@
         });
     }
 
-    let openingCashPeriodKey=null;
-    function renderReportDashboard() {
+    function updateOwnerOpeningCash(day,cash,force=false){
+        if(!ownerOpeningCash && typeof SanMawOpeningCash!=='undefined'){
+            ownerOpeningCash=SanMawOpeningCash.makeController({
+                root:document.getElementById('adminOpeningCashPanel'),store:()=>dbFirestore,
+                viewer:()=>currentRole==='Admin'&&activeTab==='report'&&auth?.currentUser&&lastOwnerSnapshot&&isCloudSynced&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,
+                serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),todayFn:businessDate
+            });
+        }
+        if(ownerOpeningCash)ownerOpeningCash.setDate(day,cash,{force});
+    }
+    function renderReportDashboard(forceOpeningCash=false) {
         const periodFilter = document.getElementById('reportPeriodFilter')?.value || 'all';
         const dateTargetInput = document.getElementById('reportDateTarget');
         const monthTargetInput = document.getElementById('reportMonthTarget');
@@ -1986,15 +2012,12 @@
         if(periodFilter==='daily'){from=to=d;}
         else if(periodFilter==='weekly'){let x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));from=x.toISOString().slice(0,10);x.setUTCDate(x.getUTCDate()+6);to=x.toISOString().slice(0,10);}
         else if(periodFilter==='monthly'){const [y,n]=m.split('-').map(Number);from=m+'-01';to=new Date(Date.UTC(y,n,0)).toISOString().slice(0,10);}
-        const openingKey=[periodFilter,from||'',to||''].join('|');
-        if(openingCashPeriodKey!==null&&openingCashPeriodKey!==openingKey){const openingField=document.getElementById('openingPhysicalCash');if(openingField)openingField.value='';}
-        openingCashPeriodKey=openingKey;
         const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:undefined);
         const fmt=v=>Number(v||0).toLocaleString()+' Ks';const show=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=fmt(v);};
         show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);
         const cash=Number(fin.breakdown?.Cash?.inflow||0)-Number(fin.breakdown?.Cash?.outflow||0);show('cashMethodNet',cash);
-        const opening=document.getElementById('openingPhysicalCash')?.value||'',physical=document.getElementById('physicalExpectedCash');
-        if(physical)physical.innerText=opening!==''&&Number.isFinite(Number(opening))&&Number(opening)>=0?fmt(Number(opening)+cash):'Unknown — enter opening cash';
+        updateOwnerOpeningCash(periodFilter==='daily'&&from===to?from:null,cash,forceOpeningCash);
+
         const gross=document.getElementById('cardGrossProfit');if(gross){gross.classList.toggle('text-rose-600',fin.grossProfit<0);gross.classList.toggle('text-emerald-600',fin.grossProfit>=0);gross.classList.toggle('dark:text-rose-400',fin.grossProfit<0);gross.classList.toggle('dark:text-emerald-400',fin.grossProfit>=0);}
         const net=document.getElementById('cardNetProfitContainer'),alert=document.getElementById('netProfitAlertText');if(net)net.className=(fin.netProfit<0?'bg-rose-600 border-rose-700':'bg-indigo-900 border-indigo-950')+' text-white p-3 rounded-2xl border space-y-1';
         if(alert)alert.innerText=(fin.netProfit<0?'Net Loss · ':'')+'Booked sales − COGS − expenses'+(fin.missingCost>0?' · COGS မပြည့်စုံ၊ ယာယီအမြတ်':'');

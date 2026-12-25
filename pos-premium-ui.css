@@ -308,3 +308,23 @@ body.pos-ops-shell #login{border-top:4px solid var(--atelier-brass);border-radiu
  #adminOverviewCard .admin-summary-grid button{transition:none}
 }
 }
+
+/* Private daily opening cash — shared Admin / GM reconciliation. */
+.opening-cash-panel{margin-top:.75rem;padding:.85rem;border:1px solid #dcd8ce;border-radius:12px;background:#fff;color:#253b36;text-align:left;min-width:0;display:grid;gap:.5rem}
+.opening-cash-panel h3,.opening-cash-panel p{margin:0}
+.opening-cash-date{font-weight:650;font-size:.82rem;color:#365b4c}
+.opening-cash-metrics{display:grid;gap:.35rem;font-size:.86rem}
+.opening-cash-expected{padding:.45rem .6rem;background:#e8efe8;border-radius:8px;display:block}
+.opening-cash-panel label{font-weight:600;font-size:.82rem}
+.opening-cash-actions{display:flex;gap:.4rem;align-items:stretch;flex-wrap:wrap;min-width:0}
+.opening-cash-actions input{min-width:130px;flex:1 1 160px;min-height:44px;padding:.65rem;border:1px solid #c9d0c8;border-radius:9px;background:#fff;color:#20312c;font-size:16px}
+.opening-cash-actions button{padding:.6rem .8rem;border-radius:9px;min-height:44px;border:1px solid #bbc9c1;background:#254d40;color:#fff;font-weight:650}
+.opening-cash-actions button.secondary{background:#f1f4ee;color:#254d40}
+.opening-cash-actions button:disabled,.opening-cash-actions input:disabled{opacity:.6;cursor:not-allowed}
+.opening-cash-status,.opening-cash-panel small,.opening-cash-panel details{font-size:.78rem;line-height:1.5;overflow-wrap:anywhere;color:#36564a}
+.opening-cash-panel details ul{margin:.45rem 0;padding-left:1.25rem;max-height:170px;overflow:auto}
+.opening-cash-panel details[hidden]{display:none!important}
+.dark .opening-cash-panel{background:#182d28;color:#e8eee8;border-color:#486458}
+.dark .opening-cash-panel .opening-cash-date,.dark .opening-cash-status,.dark .opening-cash-panel small,.dark .opening-cash-panel details{color:#c0d4cb}
+.dark .opening-cash-expected{background:#28483c}
+@media(max-width:520px){.opening-cash-actions input{flex-basis:100%;width:100%;max-width:100%}.opening-cash-actions button{flex:1 1 auto}.opening-cash-panel{padding:.65rem}}

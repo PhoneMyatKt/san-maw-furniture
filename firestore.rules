@@ -287,6 +287,34 @@ service cloud.firestore {
       allow create: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','recordId','createdAt']) && request.resource.data.actorUid == request.auth.uid && (request.resource.data.action in ['sale','stock','expense','attendance','delivery','purchase','supplier'] || (request.resource.data.action == 'sale_delivery_settlement' && settlementReceiptMatches(receiptId))) && request.resource.data.recordId is int && request.resource.data.createdAt == request.time;
       allow list,update,delete: if false;
     }
+    // Daily physical cash is a private reconciliation input, not a sale/expense
+    // or part of the Staff projection. Keep one current amount per MMT business date
+    // and an immutable chronological history of the previously confirmed amounts.
+    function openingCashDate(dateId) {
+      return day(dateId) &&
+        timestamp.date(int(dateId[0:4]),int(dateId[5:7]),int(dateId[8:10])) <= (request.time + duration.value(390,'m')).date();
+    }
+    function openingCashShape(dateId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['date','amount','revision','updatedAt','updatedByRole','history']) &&
+        d.keys().hasAll(['date','amount','revision','updatedAt','updatedByRole','history']) &&
+        d.date == dateId && openingCashDate(dateId) && nonneg(d.amount) &&
+        d.revision is int && d.revision >= 1 && d.revision <= 101 &&
+        d.updatedAt == request.time && d.updatedByRole == (admin() ? 'admin' : 'gm') &&
+        d.history is list && d.history.size() == d.revision - 1;
+    }
+    match /sanmaw_opening_cash/{dateId} {
+      allow get, list: if manager();
+      allow create: if manager() && openingCashShape(dateId) &&
+        request.resource.data.revision == 1 && request.resource.data.history == [];
+      allow update: if manager() && openingCashShape(dateId) &&
+        resource.data.date == dateId && request.resource.data.revision == resource.data.revision + 1 &&
+        request.resource.data.amount != resource.data.amount &&
+        request.resource.data.history == resource.data.history.concat([{
+          'amount':resource.data.amount, 'at':resource.data.updatedAt, 'role':resource.data.updatedByRole
+        }]);
+      allow delete: if false;
+    }
     match /{all=**} { allow read, write: if false; }
   }
 }

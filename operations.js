@@ -9,6 +9,12 @@ let auth,store,role=null,data=null,pending=null,epoch=0,submitting=false,ownerSt
 let staffPendingStock=new Map(),staffPendingNew=[],staffPendingReady=false;
 const skuKey=v=>String(v??'').trim().toLowerCase();
 const isManager=()=>role==='gm';
+const gmCash=typeof SanMawOpeningCash!=='undefined'?SanMawOpeningCash.makeController({
+ root:$('gmOpeningCashPanel'),store:()=>store,serverTime:()=>serverTime(),
+ viewer:()=>isManager()&&auth?.currentUser?{role:'gm',key:auth.currentUser.uid+':'+epoch}:null,todayFn:today
+}):null;
+function invalidateOpeningCash(){gmCash?.reset();}
+
 const requestedStaffMode=new URLSearchParams(location.search).get('mode')==='staff';
 const STAFF_SESSION_MS=30*24*60*60*1000;
 let staffExpiry=0,expiredStaff=false;
@@ -244,8 +250,13 @@ async function refresh(){
   }
   $('role').textContent=role==='gm'?'GM Mode':ownerStaffMode?'Staff Mode (Admin account)':'Staff Mode';render();$('app').hidden=false;$('app').dataset.mode=isManager()?'gm':'staff';$('menuJump').hidden=false;$('headerMode').textContent=$('role').textContent;$('publishView').hidden=!isManager();$('staffNav').hidden=false;$('gmOverview').hidden=!isManager();pane(staffPane);
   status(isManager()?'Live POS records checked.':'Staff view as of '+(data.publishedAt?.toDate?.().toLocaleString()||'last manager sync')+'. Pending submissions are not yet part of the confirmed ledger.');
+  if(isManager()&&$('range').elements.from.value===from&&$('range').elements.to.value===to){
+    const cash=Number(data.finance?.breakdown?.Cash?.inflow||0)-Number(data.finance?.breakdown?.Cash?.outflow||0);
+    // Do not let a failed opening-cash read hide the rest of the POS.
+    await gmCash?.setDate(from===to?from:null,cash,{force:true});
+  }else invalidateOpeningCash();
   await refreshQueue();
- }catch(err){if(e!==epoch)return;data=null;$('app').hidden=true;status('Unable to read POS records: '+String(err.message||'Check permissions or connectivity.'));}
+ }catch(err){if(e!==epoch)return;invalidateOpeningCash();data=null;$('app').hidden=true;status('Unable to read POS records: '+String(err.message||'Check permissions or connectivity.'));}
 }
 // Paginate both owner-specific and manager pending queues so no requests are silently omitted.
 async function pagedQueue(collection,field,value){
@@ -259,6 +270,8 @@ async function backupLedger(){
  const btn=$('downloadLedgerBackup'),e=epoch;btn.disabled=true;btn.textContent='Preparing verified backup…';
  try{
   const first=requireLedger(await main().get({source:'server'})),ledger=Object.fromEntries(ledgerKeys.map(k=>[k,first[k]||[]]));
+  if(typeof SanMawOpeningCash==='undefined')throw Error('Opening cash backup module missing. Refresh the website.');
+  const openingCash=await SanMawOpeningCash.getAll(store);
   const safeSettings={};for(const k of ['mainCapital','pettyCashTarget'])if(typeof first.settings?.[k]==='number'&&Number.isFinite(first.settings[k]))safeSettings[k]=first.settings[k];
   const photos={};const ids=[...new Set(ledger.stocks.map(x=>x.photoId).filter(x=>typeof x==='string'&&SanMawPhotos.validId(x)))];
   // Fetch referenced photographs in batches and fail rather than deliver a silently incomplete backup.
@@ -268,6 +281,7 @@ async function backupLedger(){
     photos[id]=snap.data().jpeg;
   }));
   const latest=requireLedger(await main().get({source:'server'}));
+  const latestOpeningCash=await SanMawOpeningCash.getAll(store);
   // Firestore maps need not be enumerated in the same field order each read.
   // Compare actual ledger data rather than the serialization's object-key order.
   const stable=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -276,7 +290,8 @@ async function backupLedger(){
   if(e!==epoch||!isManager())throw Error('Account changed during backup; sign in again.');
   const changed=ledgerKeys.filter(k=>stable(ledger[k])!==stable(latestLedger[k]));
   if(changed.length||stable(safeSettings)!==stable(latestSettings))throw Error('POS changed during backup ('+(changed.join(', ')||'financial settings')+'); retry after the current save.');
-  const bundle={schema:'san-maw-ledger-backup-v1',createdAt:new Date().toISOString(),businessDate:today(),ledger,financialSettings:safeSettings,photos,counts:Object.fromEntries(ledgerKeys.map(k=>[k,ledger[k].length]))};
+  if(stable(openingCash)!==stable(latestOpeningCash))throw Error('Opening cash changed during backup; retry after the current save.');
+  const bundle={schema:'san-maw-ledger-backup-v2',createdAt:new Date().toISOString(),businessDate:today(),ledger,financialSettings:safeSettings,photos,counts:Object.fromEntries(ledgerKeys.map(k=>[k,ledger[k].length])),openingCash,openingCashCount:openingCash.length};
   const blob=new Blob([JSON.stringify(bundle)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');
   a.href=url;a.download='San-Maw-POS-Backup-'+bundle.businessDate+'-'+bundle.createdAt.slice(11,19).replaceAll(':','')+'Z.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   status('Verified POS backup downloaded. Keep it in a private folder.');
@@ -524,6 +539,7 @@ $('entry').addEventListener('submit',async e=>{e.preventDefault();if(submitting)
 $('showUpcomingDeliveries').onclick=async()=>{const from=today(),to=new Date(Date.parse(from)+30*86400000).toISOString().slice(0,10);$('range').elements.from.value=from;$('range').elements.to.value=to;await refresh();showFields();};
 $('stockRefreshStatus').onclick=async()=>{if(isManager()||!role)return;const btn=$('stockRefreshStatus');btn.disabled=true;try{await refresh();}finally{btn.disabled=false;}};
 $('stockMode').addEventListener('change',renderStocks);$('stockFilter').addEventListener('change',renderStocks);$('stockSearch').addEventListener('input',renderStocks);
+for(const field of [$('range').elements.from,$('range').elements.to]){field.addEventListener('input',invalidateOpeningCash);field.addEventListener('change',invalidateOpeningCash);}
 $('range').addEventListener('submit',async e=>{e.preventDefault();await refresh();showFields();});$('action').addEventListener('change',showFields);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await auth.signInWithEmailAndPassword(f.get('email'),f.get('password'));e.target.reset();}catch{status('Login failed. Check credentials.');}});$('signOut').addEventListener('click',()=>auth.signOut());
-try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;staffPendingStock=new Map();staffPendingNew=[];staffPendingReady=false;$('pendingNewStockPanel').hidden=true;$('pendingNewStock').replaceChildren();$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account verified. Opening GM Mode…');location.replace('./operations.html');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
+try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;invalidateOpeningCash();SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;staffPendingStock=new Map();staffPendingNew=[];staffPendingReady=false;$('pendingNewStockPanel').hidden=true;$('pendingNewStock').replaceChildren();$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account verified. Opening GM Mode…');location.replace('./operations.html');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
 })();
