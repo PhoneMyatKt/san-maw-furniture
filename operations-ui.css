@@ -553,3 +553,133 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
  .operation-grid button:last-child strong{grid-column:2;grid-row:1/3}
  .operation-grid button:last-child small{grid-column:1;margin:0}
 }
+
+/* FORM / SAN MAW — v3.4.22. A calmer, warm-neutral POS system across GM and Staff.
+   Existing responsive layout and role/data state remain unchanged. */
+:root{
+ --ink:#242622;--muted:#65675f;--subtle:#74766b;--line:#e2e0da;--surface:#fff;--bg:#f7f6f2;
+ --accent:#343a30;--accent-deep:#22281f;--accent-soft:#eeede7;--gold:#9b6a3e;--positive:#166849;--danger:#aa3540;
+ --shadow:none;--action:#76532f;--paper:#f7f6f2
+}
+body{font-size:14px;letter-spacing:0}
+header{background:var(--surface);box-shadow:none;border-color:var(--line)}
+.brand-mark{background:var(--paper);border:1px solid var(--line);color:var(--action);border-radius:8px;box-shadow:none}
+.brand h1{font-size:clamp(15px,2vw,19px);font-weight:700;letter-spacing:-.02em}
+.brand small{color:var(--muted)}
+.header-actions button,.header-actions a{background:transparent;color:var(--ink);border-color:var(--line);border-radius:6px;box-shadow:none;font-weight:600}
+.header-actions button:hover,.header-actions a:hover{background:var(--accent-soft)}
+#status{background:var(--paper);border-color:var(--line);color:var(--muted);border-radius:6px}
+#status::before{background:var(--action)}
+#status[data-kind="error"]{background:#fff2f0;border-color:#efccc7;color:#96343c}
+#status[data-kind="error"]::before{background:var(--danger)}
+#status[data-kind="neutral"]{background:var(--paper);color:var(--muted);border-color:var(--line)}
+.workspace-sidebar{background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px 7px;box-shadow:none}
+.nav-title{font-size:10px;color:var(--muted);font-weight:650;letter-spacing:.09em;padding:9px 10px}
+#staffNav button{color:var(--ink);font-weight:550;border-radius:5px;background:transparent;border-color:transparent;box-shadow:none;min-height:43px}
+#staffNav .nav-icon{color:var(--muted);background:transparent}
+#staffNav button:hover{background:var(--paper)}
+#staffNav button[aria-current="page"]{background:var(--accent-soft);border-color:transparent;color:var(--ink);font-weight:680;box-shadow:inset 3px 0 var(--gold)}
+#staffNav button[aria-current="page"] .nav-icon{color:var(--action);background:transparent}
+#staffNav .new-record-nav,#staffNav .new-record-nav[aria-current="page"]{background:var(--accent);border-color:var(--accent);font-weight:650;color:white;box-shadow:none}
+#staffNav .new-record-nav:hover{background:var(--accent-deep)}
+#staffNav .new-record-nav .nav-icon,#staffNav .new-record-nav[aria-current="page"] .nav-icon{color:white;background:transparent}
+.sidebar-note{border-color:var(--line);color:var(--ink)}
+.sidebar-note small{color:var(--muted)}
+.badge{background:var(--accent-soft);color:var(--action)}
+section{border-radius:8px;box-shadow:none;border-color:var(--line)}
+.range{border:0;border-radius:0;background:transparent;box-shadow:none}
+.workspace-title h2{color:var(--ink);font-size:clamp(22px,2.45vw,30px);font-weight:700;letter-spacing:-.03em}
+.eyebrow,.login-eyebrow{font-size:10px;color:var(--muted);letter-spacing:.09em;font-weight:650}
+.role-chip,.private-tag{background:var(--paper);border-color:var(--line);color:var(--muted);border-radius:5px;padding:3px 8px}
+.role-chip::before{background:var(--positive)}
+.date-summary{color:var(--muted)}
+h2{color:var(--ink);font-size:19px;font-weight:680;letter-spacing:-.018em}
+h3{color:var(--ink);font-weight:660}
+label{color:var(--muted);font-weight:600}
+input,select{background:var(--surface);border-color:var(--line);color:var(--ink);border-radius:6px;box-shadow:none}
+button{background:var(--accent);border-color:var(--accent);border-radius:6px;box-shadow:none;font-weight:650}
+button:hover{background:var(--accent-deep)}
+button.secondary{background:var(--surface);border-color:var(--line);color:var(--ink)}
+button.secondary:hover{background:var(--accent-soft);border-color:var(--line)}
+button.danger{color:var(--danger);border-color:var(--line);background:transparent}
+button.danger:not(:disabled):hover{background:#fff1ef;border-color:#e6bbb6}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.section-heading>button{box-shadow:none}
+.operation-grid{gap:1px;border:1px solid var(--line);border-radius:7px;background:var(--line);overflow:hidden}
+.operation-grid button,.operation-grid button:not(:last-child),.operation-grid button:last-child{border:0;border-radius:0;background:var(--surface);box-shadow:none;padding:15px;min-height:96px}
+.operation-grid button:hover{background:var(--accent-soft)}
+.operation-grid button span{color:var(--muted);font-weight:600}
+.operation-grid button strong{font-size:30px;color:var(--ink);font-weight:690;letter-spacing:-.055em}
+.operation-grid button small{color:var(--action);font-weight:600}
+.metric-card{background:var(--surface);border-color:var(--line);border-radius:7px;box-shadow:none;padding:15px}
+.metric-card .metric-label{color:var(--muted);font-weight:600}
+.metric-card .metric-number{color:var(--ink);font-weight:690;letter-spacing:-.035em}
+.metric-card.hero{background:var(--accent);border-color:var(--accent);box-shadow:none}
+.metric-card.hero .metric-label,.metric-card.hero .metric-note{color:#e7e6de}
+.metric-card.hero .metric-number{color:white}
+.metric-card.profit{background:#f0f6ee;border-color:#d8e5d2}.metric-card.profit .metric-number{color:var(--positive)}
+.metric-card.loss{background:#fff3f0;border-color:#f0d4cf}.metric-card.loss .metric-number{color:var(--danger)}
+.payment-card{background:var(--paper);border-color:var(--line);border-radius:6px}
+.stock-controls{background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:11px;box-shadow:none}
+.inventory-toolbar{color:var(--muted)}
+.record-table th{background:var(--paper);color:var(--muted);border-color:var(--line);font-weight:650}
+.record-table td{border-color:var(--line);color:var(--ink)}
+.record-table td[data-label="Name"],.record-table td[data-label="Item"],.stock-table td[data-label="Name"]{color:var(--ink);font-weight:680}
+.record-table tr:hover td{background:var(--paper)}
+.stock-actions{gap:6px}
+.stock-actions button{min-height:40px;border-radius:5px;box-shadow:none}
+.stock-actions button.secondary{border-color:var(--line);color:var(--ink)}
+.stock-actions button.danger{border-color:var(--line);color:var(--danger)}
+.sm-stock-card{border-color:var(--line)!important;border-radius:8px!important;box-shadow:none!important}
+.sm-stock-group h3{color:var(--ink);border-color:var(--line)}
+.sm-stock-card p:first-of-type{color:var(--ink)}
+.empty-state{border-color:var(--line);border-radius:7px;background:var(--paper);color:var(--muted)}
+.empty-state::before{content:'—';font-size:16px;color:var(--subtle)}
+#suppliers section{background:var(--paper);border-color:var(--line);border-radius:7px}
+#queue section{background:var(--surface);border:1px solid var(--line);border-radius:7px}
+#queue section>p:first-child,.request-heading,#queue dd,.compare-card strong{color:var(--ink)}
+#queue dt,.compare-card small,.compare-card p{color:var(--muted)}
+.compare-card{background:var(--paper);border-color:var(--line);border-radius:6px}
+.compare-card.remove-card{background:#fff3f0;border-color:#f0d4cf;color:var(--danger)}
+#fields{background:var(--paper);border-color:var(--line);border-radius:7px}
+#fields label{color:var(--muted)}
+#recordStatus:not(:empty),#staffOutcome{color:var(--ink);background:var(--paper);border-color:var(--line);border-radius:6px}
+#login{border:1px solid var(--line);box-shadow:0 16px 50px #1d221b15;border-radius:12px}
+.workspace-footer{color:var(--muted)}
+#pendingNewStockPanel{border-radius:7px}
+.pending-new-card{border-radius:6px}
+@media(max-width:850px){
+ .workspace-sidebar[data-expanded="true"]{background:var(--surface);border-color:var(--line);border-radius:8px}
+ #mobileMenuToggle,#mobileCurrent{color:var(--ink);background:var(--surface)}
+ #staffNav button{background:var(--surface);border-color:var(--line);box-shadow:none;color:var(--ink)}
+ #staffNav .nav-icon{color:var(--muted)}
+ #staffNav button[aria-current="page"]{background:var(--accent-soft);border-color:var(--line);color:var(--ink);box-shadow:none}
+ #staffNav .new-record-nav,#staffNav .new-record-nav[aria-current="page"]{background:var(--accent);color:white;border-color:var(--accent)}
+ .mobile-bottom{border-color:var(--line);background:var(--surface);box-shadow:none}
+ .mobile-bottom button,.mobile-bottom button span{color:var(--muted)}
+ .mobile-bottom button[aria-current="page"]{background:var(--accent-soft);color:var(--ink);font-weight:680}
+ .mobile-bottom button[aria-current="page"] span{color:var(--action)}
+ .mobile-bottom button i{background:var(--action)}
+ section{border-radius:8px}
+}
+@media(max-width:600px){
+ .range .workspace-title h2{font-size:22px;letter-spacing:-.028em}
+ h2{font-size:17px}
+ .operation-grid button,.operation-grid button:not(:last-child),.operation-grid button:last-child{min-height:82px;padding:11px}
+ .operation-grid button strong{font-size:26px}
+ .operation-grid button:last-child{min-height:60px}
+ .metric-card{min-height:85px;padding:11px}
+ .metric-card .metric-number{font-size:18px}
+ .stock-controls{padding:10px}
+ .record-table tbody{gap:0;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+ .record-table tbody tr{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:13px;background:var(--surface);box-shadow:none}
+ .record-table tbody tr:last-child{border-bottom:0}
+ .record-table td::before{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.035em}
+ .record-table td[data-label="Actions"]{border-color:var(--line);padding-top:8px!important}
+ .stock-actions button{min-height:44px}
+}
+@media(max-width:365px){
+ .range .workspace-title h2{font-size:20px}
+ .metric-card .metric-number{font-size:16px}
+}

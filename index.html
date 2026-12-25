@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.21)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.22)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,7 +108,7 @@
         }
     </style>
 <link rel="stylesheet" href="stock-photos.css">
-<link rel="stylesheet" href="admin-ui.css?v=3.4.19">
+<link rel="stylesheet" href="admin-ui.css?v=3.4.22">
 </head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
@@ -117,7 +117,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.21)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.22)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -2160,11 +2160,25 @@
         finally{btn.disabled=false;}
     }
 
-    async function deleteStock(index) {
+    // Bind each visible delete control to the displayed stock, not a mutable array index.
+    function bindStockDeleteButton(button,stock,index) {
+        const expected = stableJson(stock);
+        button.textContent = 'ဖျက်ရန်';
+        button.disabled = SanMawCore.soldStock(db,index);
+        button.title = button.disabled ? 'အရောင်းမှတ်တမ်းရှိသော Stock ကို ဖျက်၍မရပါ။' : 'အရောင်းမရှိသော Stock ကို တိုက်ရိုက်ဖျက်ရန်';
+        button.onclick = () => deleteStock(index,expected);
+    }
+
+    async function deleteStock(index,expected) {
         if(!ownerWriteReady())return;
         let st = db.stocks[index];
+        // A server sync or edit may move/replace the row after it was rendered.
+        if(expected && (!st || stableJson(st)!==expected)){
+            showToast('Stock changed. Please refresh and verify.','error');return;
+        }
        if (currentRole === 'Admin') {
             if(!st)return;
+            if(db.stocks.filter(row=>row.sku===st.sku).length!==1){showToast('Duplicate SKU. Please verify stock before deletion.','error');return;}
             if(SanMawCore.soldStock(db,Number(index))){showToast('အရောင်းမှတ်တမ်းရှိသော Stock ကို ဖျက်၍မရပါ။','error');return;}
             if (!confirm('ဖျက်မည့် Stock: '+String(st.name)+' ('+String(st.sku)+')။ ဖျက်ရန် အတည်ပြုပါ။')) return;
             try{const next=SanMawCore.applyStockChange(db,'admin','stock_delete',{targetSku:st.sku,before:SanMawCore.stockFingerprint(st)});db.stocks=next.stocks;db.sales=next.sales;}
@@ -2223,7 +2237,7 @@
                 for(const st of items){const idx=db.stocks.indexOf(st),card=document.createElement('article');card.className='sm-stock-card';
                     card.append(SanMawPhotos.thumbnail(dbFirestore,st.photoId,{className:'card',label:String(st.name)}));
                     for(const t of [String(st.name),'SKU: '+st.sku,'Qty: '+st.qty,'Sale: '+Number(st.salePrice).toLocaleString()+' Ks',...(currentRole==='Admin'?['COGS: '+Number(st.cogs||0).toLocaleString()+' Ks','Profit: '+Number(st.salePrice-(st.cogs||0)).toLocaleString()+' Ks']:[])]){const p=document.createElement('p');p.textContent=t;card.append(p);}
-                    if(currentRole==='Admin'){const a=document.createElement('div');a.className='actions';const edit=document.createElement('button');edit.className='rounded-lg bg-slate-200 text-slate-900 p-2 text-xs';edit.textContent='ပြင်';edit.onclick=()=>editStock(idx);a.append(edit);card.append(a);}
+                    if(currentRole==='Admin'){const a=document.createElement('div');a.className='actions stock-card-actions';const edit=document.createElement('button');edit.className='rounded-lg bg-slate-200 text-slate-900 p-2 text-xs';edit.textContent='ပြင်';edit.onclick=()=>editStock(idx);const del=document.createElement('button');del.className='stock-delete-button rounded-lg bg-red-50 text-red-600 disabled:opacity-50 disabled:cursor-not-allowed p-2 text-xs';bindStockDeleteButton(del,st,idx);a.append(edit,del);card.append(a);}
                     grid.append(card);
                 }catPanel.append(section);
             }return;
@@ -2263,13 +2277,14 @@
                     <div class="flex items-center justify-center space-x-1">
                         ${isPending && currentRole !== 'Admin' ? `<button disabled class="px-2 py-1 bg-amber-400 text-amber-950 rounded-lg text-xs font-bold animate-pulse cursor-not-allowed">Pending</button>` : `
                             <button onclick="editStock(${realIdx})" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium">ပြင်</button>
-                            <button onclick="deleteStock(${realIdx})" class="px-2 py-1 bg-red-50 hover:bg-red-100 dark:bg-red-950/50 text-red-600 rounded-lg text-xs font-medium">ဖျက်</button>
+                            <button type="button" class="stock-delete-button px-2 py-1 bg-red-50 hover:bg-red-100 dark:bg-red-950/50 text-red-600 rounded-lg text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed">ဖျက်ရန်</button>
                         `}
                     </div>
                 </td>
             `;
             tr.querySelector('.stock-row-name').textContent=String(st.name);
             tr.querySelector('.stock-row-sku').textContent='SKU: '+st.sku;
+            const del=tr.querySelector('.stock-delete-button');if(del)bindStockDeleteButton(del,st,realIdx);
             tbody.appendChild(tr);
         });
     }

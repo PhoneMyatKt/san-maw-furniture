@@ -266,3 +266,157 @@ html.dark #cardNetProfitContainer.bg-indigo-900{background:#263d35!important;bor
 html.dark #cardNetProfitContainer.bg-indigo-900>span,html.dark #cardNetProfitContainer.bg-indigo-900 #netProfitAlertText{color:#b0d9c3!important}
 html.dark #cardNetProfitContainer.bg-rose-600{background:#442832!important;border-color:#704151!important;color:#ffbec9!important}
 html.dark #cardNetProfitContainer.bg-rose-600>span,html.dark #cardNetProfitContainer.bg-rose-600 #netProfitAlertText{color:#ffbec9!important}
+
+/* FORM / SAN MAW — v3.4.22. Minimal modern POS presentation, neutral paper and teak.
+   Keep the tested responsive geometry and state selectors; style only. */
+:root{
+ --pos-ink:#242622;--pos-muted:#65675f;--pos-bg:#f7f6f2;--pos-surface:#fff;
+ --pos-line:#e2e0da;--pos-primary:#343a30;--pos-deep:#22281f;--pos-gold:#9b6a3e;
+ --pos-soft:#eeede7;--pos-shadow:none;--pos-action:#76532f;--pos-paper:#f7f6f2;
+ --pos-danger:#aa3540
+}
+html.dark{
+ --pos-ink:#e9e8e2;--pos-muted:#b5b6aa;--pos-bg:#21231f;--pos-surface:#2c2e28;
+ --pos-line:#42453c;--pos-primary:#a0ae94;--pos-deep:#c4cfb9;--pos-gold:#d4a67b;
+ --pos-soft:#363a31;--pos-shadow:none;--pos-action:#dbc09d;--pos-paper:#292b25;--pos-danger:#f29da6
+}
+body.pos-admin-shell{font-size:14px;letter-spacing:0}
+#adminHeader{background:var(--pos-surface)!important;border-bottom:1px solid var(--pos-line);box-shadow:none}
+#adminHeader h1{font-weight:700;letter-spacing:-.02em;line-height:1.45}
+.admin-brand-mark,#adminHeader>div>div:first-child>i{
+ background:var(--pos-paper)!important;color:var(--pos-action)!important;border:1px solid var(--pos-line);border-radius:8px
+}
+#adminHeader .admin-header-actions button,#adminHeader .admin-header-actions #roleToggleBtn{
+ background:transparent!important;color:var(--pos-ink)!important;border-color:var(--pos-line)!important;border-radius:6px;box-shadow:none;font-weight:600
+}
+#adminHeader .admin-header-actions button:hover,#adminHeader .admin-header-actions #roleToggleBtn:hover{background:var(--pos-soft)!important}
+#adminBreadcrumb{margin-bottom:8px}
+#adminBreadcrumb>div{padding-top:8px;padding-bottom:8px}
+#activeTabIndicator{font-weight:700;letter-spacing:-.03em;font-size:clamp(22px,2.45vw,30px);line-height:1.35}
+#activeTabIndicator i{color:var(--pos-action)!important;font-size:15px}
+#adminMenuButton{min-height:40px;border-radius:6px;background:var(--pos-surface)!important}
+#menuDropdown{padding:6px;border-radius:8px;box-shadow:0 6px 24px #26292318}
+#menuDropdown button{font-weight:600;min-height:44px;border-radius:4px;box-shadow:none}
+#menuDropdown button[aria-current="page"],#menuDropdown button:hover{color:var(--pos-ink)!important;background:var(--pos-soft)!important}
+#menuDropdown i{color:var(--pos-action)!important}
+body.pos-admin-shell button:focus-visible,body.pos-admin-shell input:focus-visible,body.pos-admin-shell select:focus-visible{outline:2px solid var(--pos-gold);outline-offset:2px}
+body.pos-admin-shell main{padding-bottom:24px}
+body.pos-admin-shell main>section>div.bg-white,body.pos-admin-shell main>section .bg-white:not([class*="bg-white/"]){
+ border-color:var(--pos-line);border-radius:8px;box-shadow:none
+}
+body.pos-admin-shell main h2{font-weight:680;letter-spacing:-.018em;font-size:19px!important}
+body.pos-admin-shell main h3{font-weight:660;letter-spacing:0}
+body.pos-admin-shell main button,body.pos-admin-shell [id$="Modal"] button{border-radius:6px;font-weight:620;box-shadow:none;min-height:42px}
+body.pos-admin-shell main input,body.pos-admin-shell main select,body.pos-admin-shell [id$="Modal"] input:not([type="checkbox"]):not([type="radio"]),body.pos-admin-shell [id$="Modal"] select,body.pos-admin-shell [id$="Modal"] textarea{
+ border-color:var(--pos-line);border-radius:6px;background:var(--pos-surface);box-shadow:none
+}
+body.pos-admin-shell main button.bg-amber-800,body.pos-admin-shell [id$="Modal"] button.bg-amber-800,body.pos-admin-shell .admin-primary{
+ background:var(--pos-primary)!important;color:#fff!important;border-color:var(--pos-primary);font-weight:650;box-shadow:none
+}
+body.pos-admin-shell button:not(:disabled).bg-amber-800:hover,body.pos-admin-shell .admin-primary:hover{background:var(--pos-deep)!important}
+html.dark body.pos-admin-shell main button.bg-amber-800,html.dark body.pos-admin-shell [id$="Modal"] button.bg-amber-800,html.dark body.pos-admin-shell .admin-primary{color:#242822!important}
+body.pos-admin-shell main .bg-slate-50,body.pos-admin-shell main .bg-slate-100{background:var(--pos-paper);border-color:var(--pos-line)}
+body.pos-admin-shell main .text-amber-700,body.pos-admin-shell main .text-amber-800,body.pos-admin-shell main .text-amber-900{color:var(--pos-action)}
+body.pos-admin-shell main .fa-solid.text-amber-700,body.pos-admin-shell main .fa-solid.text-amber-600{color:var(--pos-action)!important}
+#adminOverviewCard{padding:20px!important;border-radius:8px!important}
+.admin-overview-heading h2{font-size:24px!important;font-weight:680;letter-spacing:-.035em}
+.admin-overview-heading p{font-size:12px}
+.admin-eyebrow{color:var(--pos-muted);font-size:10px;letter-spacing:.09em;font-weight:650}
+.admin-primary{padding:9px 14px}
+.admin-summary-grid{gap:1px;border:1px solid var(--pos-line);border-radius:7px;background:var(--pos-line);overflow:hidden}
+.admin-summary-grid button{border:0!important;border-radius:0!important;background:var(--pos-surface);padding:15px!important;min-height:96px;text-align:left}
+.admin-summary-grid button:hover{background:var(--pos-soft)}
+.admin-summary-grid strong{font-size:30px;font-weight:690;line-height:1.2;letter-spacing:-.055em}
+.admin-summary-grid small{font-weight:600;color:var(--pos-muted)}
+.admin-summary-grid span{color:var(--pos-action);font-weight:600}
+.admin-record-table{border-spacing:0}
+.admin-record-table th{background:var(--pos-paper);border-bottom:1px solid var(--pos-line);color:var(--pos-muted);font-weight:650}
+.admin-record-table td{border-color:var(--pos-line);color:var(--pos-ink)}
+.admin-record-table td:last-child button:not(:disabled){border-radius:5px!important;background:var(--pos-surface)!important;border:1px solid var(--pos-line);color:var(--pos-ink)!important;box-shadow:none;min-height:40px!important}
+.admin-record-table td:last-child button:not(:disabled):hover{background:var(--pos-soft)!important}
+.admin-record-table td:last-child button[onclick*="delete" i],.admin-record-table td:last-child button[class*="text-red"],.admin-record-table td:last-child button[class*="text-rose"]{
+ background:transparent!important;color:var(--pos-danger)!important;border-color:var(--pos-line)!important
+}
+.admin-record-table td:last-child button[onclick*="delete" i]:not(:disabled):hover{background:#fff1ef!important;border-color:#e6bbb6!important}
+.admin-record-table td:last-child button:disabled{opacity:.45;cursor:not-allowed}
+body.pos-admin-shell .sm-stock-card{border-radius:8px!important;border-color:var(--pos-line)!important;box-shadow:none!important}
+body.pos-admin-shell .sm-stock-card button{border-radius:6px!important;box-shadow:none!important}
+#secureStockApprovalList article{border-left:1px solid var(--pos-line);border-color:var(--pos-line);border-radius:7px!important}
+#section-report>div:nth-child(2){background:var(--pos-primary)!important;border-color:var(--pos-primary)!important;border-radius:8px}
+#section-report>div:nth-child(2) .bg-amber-800{background:#e7dfcf!important;color:#332c22!important}
+#section-report>div:nth-child(2) p,#section-report>div:nth-child(2) span{color:#e9e7de!important}
+#section-report>div:nth-child(2) div:has(>#expectedCashDisplay){background:#ffffff0c!important;border-color:#ffffff30!important}
+html.dark #section-report>div:nth-child(2){background:var(--pos-soft)!important;border-color:var(--pos-line)!important}
+html.dark #section-report>div:nth-child(2) .bg-amber-800{color:#2e2d26!important}
+#cardNetProfitContainer.bg-indigo-900,#cardNetProfitContainer.bg-rose-600{border-radius:8px!important}
+body.pos-admin-shell #googleLoginModal,body.pos-admin-shell #startupRoleModal,body.pos-admin-shell #startupAdminPinModal{background:#292b25b8!important}
+#googleLoginModal>div,#startupRoleModal>div,#startupAdminPinModal>div{border:1px solid var(--pos-line)!important;border-radius:12px!important;box-shadow:0 16px 50px #1d221b18!important}
+#startupRoleModal .role-choice{background:var(--pos-surface);border-color:var(--pos-line)}
+#startupRoleModal .role-choice:hover{background:var(--pos-soft)}
+#splashScreen{background:#343a30!important}
+@media(min-width:900px){
+ body.pos-admin-shell[data-pos-role=Admin]{gap:0 26px;grid-template-columns:206px minmax(0,1fr)}
+ body.pos-admin-shell[data-pos-role=Admin] #adminSidebar:not(.hidden){background:var(--pos-surface);border:1px solid var(--pos-line);color:var(--pos-ink);border-radius:8px;padding:10px 7px;box-shadow:none}
+ #adminSidebar .admin-sidebar-label{color:var(--pos-muted);font-size:10px;font-weight:650;letter-spacing:.09em;padding:9px 10px}
+ #adminSidebar button{color:var(--pos-ink);font-weight:550;border-radius:5px;min-height:43px}
+ #adminSidebar button i,#adminSidebar button .admin-icon{color:var(--pos-muted)}
+ #adminSidebar button:hover{background:var(--pos-paper)}
+ #adminSidebar button[aria-current="page"]{background:var(--pos-soft);color:var(--pos-ink);font-weight:680;box-shadow:inset 3px 0 var(--pos-gold)}
+ #adminSidebar button[aria-current="page"] i,#adminSidebar button[aria-current="page"] .admin-icon{color:var(--pos-action)}
+ #adminSidebar .admin-quick-sale{background:var(--pos-primary);color:white;font-weight:650;margin-top:10px}
+ #adminSidebar .admin-quick-sale:hover{background:var(--pos-deep)}
+ #adminSidebar .admin-quick-sale i,#adminSidebar .admin-quick-sale .admin-icon{color:inherit}
+ html.dark #adminSidebar .admin-quick-sale{color:#242822}
+ #adminSidebar .admin-sidebar-note{border-color:var(--pos-line);color:var(--pos-ink)}
+ #adminSidebar .admin-sidebar-note small{color:var(--pos-muted)}
+ #adminSidebar .admin-nav-badge{background:var(--pos-soft);color:var(--pos-action)}
+}
+@media(min-width:900px) and (max-width:1180px){body.pos-admin-shell[data-pos-role=Admin]{grid-template-columns:180px minmax(0,1fr);gap:0 16px}}
+@media(max-width:899px){
+ body[data-pos-role=Admin] #adminBottomNav:not(.hidden){background:var(--pos-surface);border-color:var(--pos-line);box-shadow:none;padding-top:6px}
+ #adminBottomNav button{font-weight:550;color:var(--pos-muted);border-radius:6px}
+ #adminBottomNav button[aria-current="page"]{background:var(--pos-soft);color:var(--pos-ink);font-weight:680}
+ #adminBottomNav button[aria-current="page"] svg{color:var(--pos-action)}
+ #adminBottomNav .admin-nav-badge{background:var(--pos-action);color:#fff}
+ #activeTabIndicator{font-size:22px;letter-spacing:-.028em}
+}
+@media(max-width:600px){
+ body.pos-admin-shell main h2{font-size:17px!important}
+ #adminOverviewCard{padding:13px!important}
+ .admin-overview-heading h2{font-size:20px!important}
+ .admin-summary-grid button{padding:11px!important;min-height:82px}
+ .admin-summary-grid strong{font-size:26px}
+ .admin-record-table tbody{gap:0;padding:0;border:1px solid var(--pos-line);border-radius:7px;overflow:hidden}
+ .admin-record-table tbody tr{border:0;border-bottom:1px solid var(--pos-line);border-radius:0;padding:13px;box-shadow:none}
+ .admin-record-table tbody tr:last-child{border-bottom:0}
+ .admin-record-table td::before{font-size:10px;color:var(--pos-muted);font-weight:600;letter-spacing:.035em}
+ .admin-record-table td:last-child{border-color:var(--pos-line)}
+ .admin-record-table td:last-child button:not(:disabled){min-height:44px!important}
+}
+/* Direct eligible-stock actions from list and category cards. Retain visible text and sold-disabled states. */
+body.pos-admin-shell main .stock-card-actions{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap;width:100%;margin-top:10px}
+body.pos-admin-shell main .stock-card-actions button{flex:1 1 70px;min-width:0;min-height:42px;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;background:var(--pos-surface)!important;border:1px solid var(--pos-line);color:var(--pos-ink)!important;font-size:12px;font-weight:620;border-radius:5px!important}
+body.pos-admin-shell main .stock-delete-button{background:transparent!important;border:1px solid var(--pos-line)!important;color:var(--pos-danger)!important;border-radius:5px!important;box-shadow:none!important}
+body.pos-admin-shell main .stock-card-actions button:not(:disabled):hover{background:var(--pos-soft)!important}
+body.pos-admin-shell main .stock-delete-button:not(:disabled):hover{background:#fff1ef!important;border-color:#e6bbb6!important}
+body.pos-admin-shell main .stock-delete-button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){body.pos-admin-shell main .stock-card-actions button{min-height:44px;flex:1 1 60px}body.pos-admin-shell main .stock-delete-button{min-height:44px!important}}
+/* Neutral metric annotations; keep semantic money colors (green/red) untouched. */
+html:not(.dark) body.pos-admin-shell main .text-slate-500,
+html:not(.dark) body.pos-admin-shell main .text-slate-400,
+html:not(.dark) body.pos-admin-shell .admin-record-table .text-indigo-600{color:var(--pos-muted)!important}
+html.dark body.pos-admin-shell .admin-record-table .text-indigo-400{color:var(--pos-muted)!important}
+/* Stock search must have a usable field even when the longer Category View label wraps. */
+@media(max-width:600px){
+ #section-stock>div:first-child>div:has(>#stockViewMode){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+ #section-stock>div:first-child>div:has(>#stockViewMode)>select{width:100%;min-width:0}
+ #section-stock>div:first-child>div:has(>#stockViewMode)>div:has(>#stockSearchInput),
+ #section-stock>div:first-child>div:has(>#stockViewMode)>button{grid-column:1/-1;width:100%;min-width:0}
+}
+@media(max-width:365px){
+ #section-stock>div:first-child>div:has(>#stockViewMode){grid-template-columns:minmax(0,1fr)}
+}
+body.pos-admin-shell main .stock-card-actions button.stock-delete-button,
+body.pos-admin-shell main .admin-record-table td:last-child button.stock-delete-button{
+ color:var(--pos-danger)!important;background:transparent!important;border-color:var(--pos-line)!important
+}
