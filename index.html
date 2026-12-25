@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.23)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.24)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -117,7 +117,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.23)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.24)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -821,9 +821,7 @@
                             <span class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Payment status at sale</span>
                             <select id="saleDeliveryType" onchange="onSaleDeliveryTypeChanged()" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100">
                                 <option value="Full Paid">Full Paid</option>
-                                <option value="Door to Door" hidden>Door to Door (legacy)</option>
                                 <option value="Deposit + COD">Deposit + COD</option>
-                                <option value="Self Pick-up" hidden>Self Pick-up (legacy)</option>
                             </select>
                         </div>
                     </div>
@@ -2289,6 +2287,19 @@
         }];
     }
 
+    // Only current payment statuses are offered for new sales.
+    // Old records keep their original type when opened for editing.
+    function configureSalePaymentOptions(previous) {
+        const select=document.getElementById('saleDeliveryType');
+        select.querySelectorAll('option[data-existing-legacy]').forEach(option=>option.remove());
+        const type=previous?.deliveryType;
+        if(type==='Door to Door'||type==='Self Pick-up'){
+            const option=document.createElement('option');
+            option.value=type;option.textContent=type+' (existing record)';
+            option.dataset.existingLegacy='true';select.appendChild(option);
+        }
+    }
+
     function openSaleModal(index = null) {
         saleFormSnapshot = saleFormFingerprint();
         if (index !== null && index !== undefined && index !== '' && !db.sales[index]) {
@@ -2312,6 +2323,7 @@
         document.getElementById('saleItemName').value = '';
         document.getElementById('saleQty').value = '1';
         document.getElementById('saleUnitPrice').value = '';
+        configureSalePaymentOptions(index!==null&&index!==undefined&&index!==''?db.sales[index]:null);
 
         if (index !== null && index !== undefined && index !== '') {
             let s = db.sales[index];
