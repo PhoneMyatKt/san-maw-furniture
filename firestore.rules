@@ -20,10 +20,16 @@ service cloud.firestore {
     function day(v) { return str(v,10) && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
     function pay(v) { return v in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']; }
     function jpeg(v) { return v is string && v.size() >= 8 && v.size() <= 140000 && v.matches('^[A-Za-z0-9+/]+={0,2}$'); }
+    // Keep existing Staff proposal boundaries; linked delivery adds only fulfillment and date.
+    function validSaleFulfillment(p) {
+      return (!('fulfillment' in p) && !('deliveryDate' in p)) ||
+        (p.get('fulfillment','') == 'pickup' && p.deliveryType == 'Full Paid' && !('deliveryDate' in p)) ||
+        (p.get('fulfillment','') == 'delivery' && day(p.deliveryDate) && p.deliveryDate >= p.date && nonempty(p.custName,250) && nonempty(p.custAddress,250));
+    }
     function payloadValid(a,p) {
       return p is map && (
         (a == 'stock' && p.keys().hasOnly(['sku','name','category','qty','salePrice','jpeg']) && (!('jpeg' in p) || jpeg(p.jpeg)) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice)) ||
-        (a == 'sale' && p.keys().hasOnly(['sku','qty','unitPrice','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress']) && nonempty(p.sku,80) && qty(p.qty) && positive(p.unitPrice) && day(p.date) && pay(p.paymentType) && p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] && nonneg(p.deposit) && p.deposit <= p.qty*p.unitPrice && str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250)) ||
+        (a == 'sale' && p.keys().hasOnly(['sku','qty','unitPrice','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress','fulfillment','deliveryDate']) && nonempty(p.sku,80) && qty(p.qty) && positive(p.unitPrice) && day(p.date) && pay(p.paymentType) && p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] && nonneg(p.deposit) && p.deposit <= p.qty*p.unitPrice && str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250) && validSaleFulfillment(p)) ||
         (a == 'purchase' && p.keys().hasOnly(['title','supplier','paymentType','amount','date']) && nonempty(p.title,250) && str(p.supplier,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
         (a == 'supplier' && p.keys().hasOnly(['name','phone']) && nonempty(p.name,250) && nonempty(p.phone,80) && p.phone.matches('^[+0-9 ()-]+$')) ||
         (a == 'expense' && p.keys().hasOnly(['title','category','paymentType','amount','date']) && nonempty(p.title,250) && nonempty(p.category,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
@@ -94,6 +100,73 @@ service cloud.firestore {
       return m.get('id','') == id && m.get('action','') == request.resource.data.action &&
         get(ledgerPath()).data.get('lastGmStockAction',{}) != m;
     }
+    // Settlement permitted only for the exact sale and its linked delivery, with an immutable receipt.
+    function managerReceiptPath(id) { return /databases/$(database)/documents/sanmaw_manager_receipts/$(id); }
+    function receiptForSettlement(m) {
+      let r = getAfter(managerReceiptPath(m.requestId)).data;
+      return !exists(managerReceiptPath(m.requestId)) &&
+        r.actorUid == request.auth.uid && r.action == 'sale_delivery_settlement' &&
+        r.recordId == m.saleId && r.createdAt == request.time;
+    }
+    function oneRowOnly(oldRows,newRows,i) {
+      return i is int && i >= 0 && i < oldRows.size() &&
+        newRows.size() == oldRows.size() &&
+        oldRows.removeAll([oldRows[i]]).size() == oldRows.size()-1 &&
+        newRows.removeAll([newRows[i]]).size() == newRows.size()-1 &&
+        oldRows.removeAll([oldRows[i]]) == newRows.removeAll([newRows[i]]);
+    }
+    function receiptValue(m) { return {'date':m.date,'amount':m.amount,'paymentType':m.paymentType}; }
+    function validCollection(oldSale,nextSale,m) {
+      let received = oldSale.total - oldSale.remaining;
+      let legacyInitial = received > 0 ? [{'date':oldSale.date,'amount':received,'paymentType':oldSale.paymentType}] : [];
+      return positive(m.amount) && oldSale.remaining == m.amount && nonneg(received) &&
+        m.date >= oldSale.date && nextSale.remaining == 0 &&
+        nextSale.diff(oldSale).affectedKeys().hasOnly(['payments','remaining','legacyPaymentDateAssumed']) &&
+        (('payments' in oldSale && nextSale.payments == oldSale.payments.concat([receiptValue(m)]) &&
+            nextSale.get('legacyPaymentDateAssumed',false) == oldSale.get('legacyPaymentDateAssumed',false)) ||
+         (!('payments' in oldSale) && day(oldSale.date) && pay(oldSale.paymentType) &&
+           nextSale.payments == legacyInitial.concat([receiptValue(m)]) && nextSale.get('legacyPaymentDateAssumed',false) == true));
+    }
+    function validSettlementSale(m) {
+      let oldSales = resource.data.sales;
+      let nextSales = request.resource.data.sales;
+      let oldSale = oldSales[m.saleIndex];
+      let nextSale = nextSales[m.saleIndex];
+      return oneRowOnly(oldSales,nextSales,m.saleIndex) && oldSale.id == m.saleId && nextSale.id == m.saleId &&
+        ((m.amount > 0 && validCollection(oldSale,nextSale,m)) ||
+          (m.amount == 0 && m.operation == 'complete' && oldSale.remaining == 0 && nextSale == oldSale));
+    }
+    function validSettlementDelivery(m) {
+      let oldRows = resource.data.preorders;
+      let nextRows = request.resource.data.preorders;
+      let oldDelivery = oldRows[m.deliveryIndex];
+      let nextDelivery = nextRows[m.deliveryIndex];
+      return oneRowOnly(oldRows,nextRows,m.deliveryIndex) &&
+        oldDelivery.saleId == m.saleId && nextDelivery.saleId == m.saleId &&
+        oldDelivery.remaining == m.amount && nextDelivery.remaining == 0 &&
+        nextDelivery.deposit == oldDelivery.fullPrice &&
+        ((m.operation == 'collect' && nextDelivery.diff(oldDelivery).affectedKeys().hasOnly(['deposit','remaining']) && nextDelivery.isCompleted == oldDelivery.isCompleted) ||
+          (m.operation == 'complete' && oldDelivery.isCompleted == false && nextDelivery.isCompleted == true &&
+            nextDelivery.isArrived == true && nextDelivery.completedAt == m.date &&
+            nextDelivery.diff(oldDelivery).affectedKeys().hasOnly(['deposit','remaining','isCompleted','isArrived','completedAt'])));
+    }
+    function validSettlement(m) {
+      return m is map && m.keys().hasOnly(['requestId','saleIndex','deliveryIndex','saleId','date','paymentType','amount','operation']) &&
+        m.requestId is string && m.requestId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') &&
+        m.saleId is int && m.saleIndex is int && m.saleIndex >= 0 && m.saleIndex < resource.data.sales.size() &&
+        m.deliveryIndex is int && day(m.date) && pay(m.paymentType) && nonneg(m.amount) && m.operation in ['collect','complete'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sales','preorders','lastGmDeliveryAction']) &&
+        validSettlementSale(m) &&
+        ((m.deliveryIndex >= 0 && m.deliveryIndex < resource.data.preorders.size() && validSettlementDelivery(m)) ||
+          (m.deliveryIndex == -1 && m.operation == 'collect' && resource.data.sales[m.saleIndex].get('fulfillment','') != 'delivery' &&
+             request.resource.data.preorders == resource.data.preorders)) &&
+        receiptForSettlement(m);
+    }
+    function settlementReceiptMatches(id) {
+      let m = getAfter(ledgerPath()).data.get('lastGmDeliveryAction',{});
+      return m.get('requestId','') == id && m.get('saleId',-1) == request.resource.data.recordId &&
+        get(ledgerPath()).data.get('lastGmDeliveryAction',{}) != m;
+    }
     // Guard legacy and current clients from accidental whole-ledger overwrite.
     // One legitimate individual record deletion remains allowed per list.
     function protectedLedgerList(key) {
@@ -114,7 +187,7 @@ service cloud.firestore {
       allow list: if false;
       // The initialized production ledger must never be silently recreated by a client.
       allow create: if false;
-      allow update: if (admin() && ledgerIntegrity()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && 'lastStockApproval' in request.resource.data && gmStockCorrection(request.resource.data.lastStockApproval)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && 'lastGmStockAction' in request.resource.data && gmDirectStockCorrection(request.resource.data.lastGmStockAction));
+      allow update: if (admin() && ledgerIntegrity()) || (gm() && 'lastGmDeliveryAction' in request.resource.data && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmDeliveryAction']) && validSettlement(request.resource.data.lastGmDeliveryAction)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && 'lastStockApproval' in request.resource.data && gmStockCorrection(request.resource.data.lastStockApproval)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && 'lastGmStockAction' in request.resource.data && gmDirectStockCorrection(request.resource.data.lastGmStockAction));
       allow delete: if false;
     }
     // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
@@ -175,7 +248,7 @@ service cloud.firestore {
     }
     match /sanmaw_manager_receipts/{receiptId} {
       allow get: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$');
-      allow create: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','recordId','createdAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.action in ['sale','stock','expense','attendance','delivery','purchase','supplier'] && request.resource.data.recordId is int && request.resource.data.createdAt == request.time;
+      allow create: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','recordId','createdAt']) && request.resource.data.actorUid == request.auth.uid && (request.resource.data.action in ['sale','stock','expense','attendance','delivery','purchase','supplier'] || (request.resource.data.action == 'sale_delivery_settlement' && settlementReceiptMatches(receiptId))) && request.resource.data.recordId is int && request.resource.data.createdAt == request.time;
       allow list,update,delete: if false;
     }
     match /{all=**} { allow read, write: if false; }

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.22)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.23)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -117,7 +117,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.22)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.23)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -581,24 +581,24 @@
                         <i class="fa-solid fa-vault text-sm"></i>
                     </div>
                     <div>
-                        <h3 class="text-xs font-bold tracking-wide">ညနေခင်း Cash Reconciliation (လက်ထဲရှိ ရမည့်ငွေ)</h3>
-                        <p class="text-[9px] text-amber-200">စုစုပေါင်း လက်ကျန်ငွေ တွက်ချက်မှု</p>
+                        <h3 class="text-xs font-bold tracking-wide">Cash reconciliation / ငွေသားစာရင်း</h3>
+                        <p class="text-[9px] text-amber-200">Opening physical cash is needed to reconcile actual drawer</p>
                     </div>
                 </div>
                 <div class="text-left sm:text-right bg-amber-950/80 dark:bg-slate-900/80 px-3 py-1.5 rounded-xl border border-amber-700/60 w-full sm:w-auto">
-                    <span class="text-[9px] text-amber-300 block font-semibold">Net Cash Flow (လက်ခံရငွေ − အသုံးစရိတ် − ကုန်ဝယ်)</span>
-                    <div id="expectedCashDisplay" class="text-base font-extrabold text-amber-100">0 Ks</div>
+                    <span class="text-[9px] text-amber-300 block font-semibold">Net Cash Flow · all methods (received − expenses − purchases)</span>
+                    <div id="expectedCashDisplay" class="text-base font-extrabold text-amber-100">0 Ks</div><div class="text-xs mt-2">Cash-method net change: <strong id="cashMethodNet">0 Ks</strong></div><label class="block mt-2 text-xs">Opening physical cash (optional)<input id="openingPhysicalCash" type="number" min="0" step="any" placeholder="Opening cash unknown" oninput="renderReportDashboard()" class="w-full rounded-xl border border-slate-200 bg-white text-slate-900 p-2"></label><div class="text-xs mt-2">Expected cash: <strong id="physicalExpectedCash">Unknown</strong></div>
                 </div>
             </div>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
-                <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">စုစုပေါင်း လက်ခံရငွေ</span>
+                <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">Booked sales / အရောင်းစုစုပေါင်း</span>
                 <div id="cardTotalRevenue" class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">0 Ks</div>
             </div>
             <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
-                <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">စုစုပေါင်း အမြတ်ငွေ</span>
+                <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">Gross profit / အကြမ်းအမြတ်</span>
                 <div id="cardGrossProfit" class="text-sm sm:text-base font-bold text-emerald-600 dark:text-emerald-400 truncate">0 Ks</div>
             </div>
             <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
@@ -608,10 +608,11 @@
             <div id="cardNetProfitContainer" class="bg-indigo-900 dark:bg-indigo-950 text-white p-3 rounded-2xl shadow-sm border border-indigo-950 dark:border-indigo-900 space-y-1">
                 <span class="text-[9px] text-indigo-200 font-bold uppercase tracking-wider block">အသားတင် အမြတ်ငွေ</span>
                 <div id="cardNetProfit" class="text-sm sm:text-base font-bold truncate">0 Ks</div>
-                <div id="netProfitAlertText" class="text-[8px] text-indigo-300 font-medium truncate">လက်ခံရငွေ − COGS − ဆိုင်သုံးစရိတ်</div>
+                <div id="netProfitAlertText" class="text-[8px] text-indigo-300 font-medium truncate">Booked sales − COGS − expenses</div>
             </div>
         </div>
 
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Cash received · actual receipts</span><div id="reportCashReceived" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Outstanding · all open as of cutoff</span><div id="reportOutstanding" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Legacy delivery receipts (separate)</span><div id="reportLegacyReceipts" class="font-bold">0 Ks</div></div></div><p id="reportReceiptWarning" class="text-xs font-semibold text-amber-800 hidden"></p>
         <div class="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
             <h3 class="text-[11px] font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide flex items-center">
                 <i class="fa-solid fa-credit-card mr-1.5 text-amber-700 dark:text-amber-400"></i> Payment Methods အလိုက် အဝင်နှင့် အထွက်
@@ -817,16 +818,17 @@
                             </select>
                         </div>
                         <div>
-                            <span class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Service Option</span>
+                            <span class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Payment status at sale</span>
                             <select id="saleDeliveryType" onchange="onSaleDeliveryTypeChanged()" class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-amber-600 bg-white dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100">
                                 <option value="Full Paid">Full Paid</option>
-                                <option value="Door to Door">Door to Door</option>
+                                <option value="Door to Door" hidden>Door to Door (legacy)</option>
                                 <option value="Deposit + COD">Deposit + COD</option>
-                                <option value="Self Pick-up">Self Pick-up</option>
+                                <option value="Self Pick-up" hidden>Self Pick-up (legacy)</option>
                             </select>
                         </div>
                     </div>
 
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="text-xs font-semibold">Fulfillment / ဝန်ဆောင်မှု<select id="saleFulfillment" onchange="onSaleFulfillmentChanged()" class="w-full border border-slate-200 rounded-xl p-2.5 mt-1"><option value="pickup">Self Pick-up</option><option value="delivery">Delivery / Deli</option></select></label><label id="saleDeliveryDateWrap" class="text-xs font-semibold hidden">Delivery date / ပို့ရက်<input id="saleDeliveryDate" type="date" class="w-full border border-slate-200 rounded-xl p-2.5 mt-1"></label></div><p id="saleHistoryLockHint" class="hidden text-xs text-amber-800" role="status">ငွေလက်ခံမှတ်တမ်းကို မပြောင်းလဲဘဲ ဖောက်သည်နှင့် ပို့ရက်သာ ပြင်နိုင်ပါသည်။</p>
                     <div id="saleDepositContainer" class="hidden bg-amber-100/70 dark:bg-amber-950/50 p-3.5 rounded-xl border border-amber-300 dark:border-amber-900 space-y-2 mt-2">
                         <div>
                             <span class="block text-[11px] font-bold text-amber-900 dark:text-amber-200 mb-1">ပေးငွေ / စရန်ငွေ (Deposit Amount Ks)</span>
@@ -1133,6 +1135,7 @@
     </div>
 </div>
 
+<div id="saleCollectionModal" class="fixed inset-0 bg-slate-900/70 hidden z-[100] flex items-center justify-center p-4"><div class="bg-white dark:bg-slate-900 border border-slate-200 rounded-2xl p-5 w-full max-w-sm space-y-3"><h3 id="saleCollectionTitle" class="font-bold text-base text-slate-900 dark:text-slate-100">ငွေလက်ခံပြီး</h3><p id="saleCollectionSummary" class="text-xs text-slate-600 dark:text-slate-300"></p><label class="block text-xs font-semibold">Actual date<input id="saleCollectionDate" type="date" class="w-full border border-slate-200 rounded-xl p-2.5 mt-1"></label><label id="saleCollectionMethodWrap" class="block text-xs font-semibold">Payment method<select id="saleCollectionMethod" class="w-full border border-slate-200 rounded-xl p-2.5 mt-1"><option value="Cash">Cash</option><option value="K Pay">K Pay</option><option value="UAB Pay">UAB Pay</option><option value="Banking">Banking</option><option value="Half Cash with Half Banking">Half Cash with Half Banking</option></select></label><div class="flex gap-2"><button onclick="closeModal('saleCollectionModal')" class="flex-1 border border-slate-200 p-3 rounded-xl text-xs">Cancel</button><button id="saleCollectionConfirm" onclick="commitSaleCollection()" class="flex-1 bg-amber-800 text-white p-3 rounded-xl text-xs font-bold">အတည်ပြု</button></div></div></div>
 <!-- MODAL: Deli List Modal -->
 <div id="preorderModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden z-50 overflow-y-auto">
     <div class="min-h-full flex items-center justify-center p-3 sm:p-4 text-center">
@@ -1241,7 +1244,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="pos-core.js?v=3.4.16"></script>
+<script src="pos-core.js?v=3.4.23"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <!-- JavaScript Application Logic -->
@@ -1962,87 +1965,22 @@
             }
         }
 
-        let filteredSales = [...db.sales];
-        let filteredExpenses = [...db.expenses];
-        let filteredPurchases = [...db.purchases];
-        let filteredPreorders = [...db.preorders];
-
-        let targetDateStr = dateTargetInput ? dateTargetInput.value : '';
-        let targetMonthStr = monthTargetInput ? monthTargetInput.value : '';
-
-        if (periodFilter === 'daily' && targetDateStr) {
-            filteredSales = filteredSales.filter(s => s.date === targetDateStr);
-            filteredExpenses = filteredExpenses.filter(ex => ex.date === targetDateStr);
-            filteredPurchases = filteredPurchases.filter(p => p.date === targetDateStr);
-            filteredPreorders = filteredPreorders.filter(p => p.pickupDate === targetDateStr);
-        } else if (periodFilter === 'weekly' && targetDateStr) {
-            let targetDate = new Date(targetDateStr);
-            let startOfWeek = new Date(targetDate);
-            startOfWeek.setUTCDate(targetDate.getUTCDate() - ((targetDate.getUTCDay()+6)%7));
-            let endOfWeek = new Date(startOfWeek);
-            endOfWeek.setUTCDate(startOfWeek.getUTCDate() + 6);
-
-            filteredSales = filteredSales.filter(s => {
-                if (!s.date) return false;
-                let d = new Date(s.date);
-                return d >= startOfWeek && d <= endOfWeek;
-            });
-            filteredExpenses = filteredExpenses.filter(ex => {
-                if (!ex.date) return false;
-                let d = new Date(ex.date);
-                return d >= startOfWeek && d <= endOfWeek;
-            });
-            filteredPurchases = filteredPurchases.filter(p => {
-                if (!p.date) return false;
-                let d = new Date(p.date);
-                return d >= startOfWeek && d <= endOfWeek;
-            });
-            filteredPreorders = filteredPreorders.filter(p => {
-                if (!p.pickupDate) return false;
-                let d = new Date(p.pickupDate);
-                return d >= startOfWeek && d <= endOfWeek;
-            });
-        } else if (periodFilter === 'monthly' && targetMonthStr) {
-            filteredSales = filteredSales.filter(s => s.date && s.date.startsWith(targetMonthStr));
-            filteredExpenses = filteredExpenses.filter(ex => ex.date && ex.date.startsWith(targetMonthStr));
-            filteredPurchases = filteredPurchases.filter(p => p.date && p.date.startsWith(targetMonthStr));
-            filteredPreorders = filteredPreorders.filter(p => p.pickupDate && p.pickupDate.startsWith(targetMonthStr));
-        }
-
-        // Use the same historical sale cost and collected-revenue basis as the GM portal.
-        const fin=SanMawCore.financial(filteredSales,filteredExpenses,filteredPurchases,filteredPreorders);
-        const {revenue:totalRev,grossProfit,expenses:totalExp,netProfit}=fin;
-        if (document.getElementById('cardTotalRevenue')) document.getElementById('cardTotalRevenue').innerText = Number(totalRev).toLocaleString() + ' Ks';
-        if (document.getElementById('cardGrossProfit')) document.getElementById('cardGrossProfit').innerText = Number(grossProfit).toLocaleString() + ' Ks';
-        if (document.getElementById('cardTotalExpenses')) document.getElementById('cardTotalExpenses').innerText = Number(totalExp).toLocaleString() + ' Ks';
-
-        const netProfitContainer = document.getElementById('cardNetProfitContainer');
-        const cardNetProfit = document.getElementById('cardNetProfit');
-        const netProfitAlertText = document.getElementById('netProfitAlertText');
-
-        if (cardNetProfit) cardNetProfit.innerText = Number(netProfit).toLocaleString() + ' Ks';
-        if (netProfitContainer) {
-            if (netProfit < 0) {
-                netProfitContainer.className = "bg-rose-600 text-white p-3 rounded-2xl shadow-sm border border-rose-700 animate-pulse";
-                if (netProfitAlertText) {
-                    netProfitAlertText.innerText = "⚠️ အရှုံးပေါ်နေသည် (Net Loss)";
-                    netProfitAlertText.className = "text-[8px] text-rose-100 font-bold";
-                }
-            } else {
-                netProfitContainer.className = "bg-indigo-900 text-white p-3 rounded-2xl shadow-sm border border-indigo-950";
-                if (netProfitAlertText) {
-                    netProfitAlertText.innerText = "လက်ခံရငွေ − COGS − ဆိုင်သုံးစရိတ်";
-                    netProfitAlertText.className = "text-[8px] text-indigo-300 font-medium";
-                }
-            }
-        }
-
-        let expectedCash = fin.netCashFlow;
-        const expectedCashDisplay = document.getElementById('expectedCashDisplay');
-        if (expectedCashDisplay) expectedCashDisplay.innerText = Number(expectedCash).toLocaleString() + ' Ks';
-
+        let from,to;
+        const d=dateTargetInput?.value||businessDate(),m=monthTargetInput?.value||businessDate().slice(0,7);
+        if(periodFilter==='daily'){from=to=d;}
+        else if(periodFilter==='weekly'){let x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));from=x.toISOString().slice(0,10);x.setUTCDate(x.getUTCDate()+6);to=x.toISOString().slice(0,10);}
+        else if(periodFilter==='monthly'){const [y,n]=m.split('-').map(Number);from=m+'-01';to=new Date(Date.UTC(y,n,0)).toISOString().slice(0,10);}
+        const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:undefined);
+        const fmt=v=>Number(v||0).toLocaleString()+' Ks';const show=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=fmt(v);};
+        show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);
+        const cash=Number(fin.breakdown?.Cash?.inflow||0)-Number(fin.breakdown?.Cash?.outflow||0);show('cashMethodNet',cash);
+        const opening=document.getElementById('openingPhysicalCash')?.value||'',physical=document.getElementById('physicalExpectedCash');
+        if(physical)physical.innerText=opening!==''&&Number.isFinite(Number(opening))&&Number(opening)>=0?fmt(Number(opening)+cash):'Unknown — enter opening cash';
+        const gross=document.getElementById('cardGrossProfit');if(gross){gross.classList.toggle('text-rose-600',fin.grossProfit<0);gross.classList.toggle('text-emerald-600',fin.grossProfit>=0);gross.classList.toggle('dark:text-rose-400',fin.grossProfit<0);gross.classList.toggle('dark:text-emerald-400',fin.grossProfit>=0);}
+        const net=document.getElementById('cardNetProfitContainer'),alert=document.getElementById('netProfitAlertText');if(net)net.className=(fin.netProfit<0?'bg-rose-600 border-rose-700':'bg-indigo-900 border-indigo-950')+' text-white p-3 rounded-2xl border space-y-1';
+        if(alert)alert.innerText=(fin.netProfit<0?'Net Loss · ':'')+'Booked sales − COGS − expenses'+(fin.missingCost>0?' · COGS မပြည့်စုံ၊ ယာယီအမြတ်':'');
+        const warning=document.getElementById('reportReceiptWarning');if(warning){const notes=[];if(fin.missingCost>0)notes.push('COGS missing in '+fin.missingCost+' sale(s); profit provisional.');if(fin.uncertainPaymentDates)notes.push('Legacy payment dates uncertain; review receipts.');if(fin.receiptIssues)notes.push('Receipt issues require review.');if(fin.deliveryLinkIssues)notes.push('Linked delivery mismatch — review.');if(fin.costMismatch)notes.push('Historical COGS mismatch — review.');warning.textContent=notes.join(' ');warning.classList.toggle('hidden',!notes.length);}
         renderPaymentMethodBreakdown(fin.breakdown);
-        if(fin.missingCost>0&&netProfitAlertText)netProfitAlertText.innerText='COGS မပြည့်စုံသော အရောင်း '+fin.missingCost+' ခု — အမြတ်ယာယီသာ';
     }
 
     function renderPaymentMethodBreakdown(breakdown) {
@@ -2270,7 +2208,7 @@
                 <td class="p-3 text-right font-bold text-slate-800 dark:text-slate-200">${Number(st.salePrice).toLocaleString()} Ks</td>
                 <td class="p-3 text-right font-bold text-slate-600 dark:text-slate-400 admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">${Number(st.cogs || 0).toLocaleString()} Ks</td>
                 <td class="p-3 text-right admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
-                    <div class="font-bold text-emerald-600 dark:text-emerald-400">+${Number(profit).toLocaleString()} Ks</div>
+                    <div class="font-bold ${profit<0?'text-rose-600 dark:text-rose-400':'text-emerald-600 dark:text-emerald-400'}">${profit>=0?'+':''}${Number(profit).toLocaleString()} Ks</div>
                     <div class="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">${margin}% margin</div>
                 </td>
                 <td class="p-3 text-center">
@@ -2329,7 +2267,7 @@
     function saleFormFingerprint() {
         // Stock array indices are persisted in each sale/cart line, so an
         // inserted/deleted/repriced item or changed sale makes an open cart stale.
-        return stableJson({stocks:db.stocks,sales:db.sales});
+        return stableJson({stocks:db.stocks,sales:db.sales,preorders:db.preorders});
     }
 
     function saleFormIsCurrent() {
@@ -2400,7 +2338,16 @@
             currentSaleItems = [];
         }
 
+        const previous=index!==null&&index!==undefined&&index!==''?db.sales[index]:null;
+        const linked=previous&&db.preorders.find(p=>Number(p.saleId)===Number(previous.id)&&p.saleId!=null);
+        const locked=previous&&saleHasRecordedHistory(previous);
+        document.getElementById('saleFulfillment').value=previous?.fulfillment||(linked?'delivery':previous?.deliveryType==='Door to Door'||previous?.deliveryType==='Deposit + COD'?'delivery':'pickup');
+        document.getElementById('saleDeliveryDate').value=previous?.deliveryDate||linked?.pickupDate||businessDate();
+        ['saleStockSelect','saleItemName','saleQty','saleUnitPrice','salePaymentType','saleDeliveryType','saleDeposit','saleDate','saleFulfillment'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=!!locked;});
+        document.getElementById('saleDeliveryDate').disabled=!!linked?.isCompleted;
+        document.getElementById('saleHistoryLockHint').classList.toggle('hidden',!locked);
         renderSaleCart();
+        if(locked)document.querySelectorAll('#saleModal button[onclick^="removeSaleCartItem("],#saleModal button[onclick^="addItemToSaleCart("]').forEach(b=>b.disabled=true);else document.querySelectorAll('#saleModal button[onclick^="addItemToSaleCart("]').forEach(b=>b.disabled=false);
         onSaleDeliveryTypeChanged();
         document.getElementById('saleModal').classList.remove('hidden');
     }
@@ -2553,6 +2500,7 @@
         calculateSaleRemaining();
     }
 
+    function onSaleFulfillmentChanged(){const f=document.getElementById('saleFulfillment'),t=document.getElementById('saleDeliveryType');if(f.value==='pickup'&&['Deposit + COD','Door to Door'].includes(t.value))t.value='Full Paid';onSaleDeliveryTypeChanged();}
     function onSaleDeliveryTypeChanged() {
         const dType = document.getElementById('saleDeliveryType').value;
         const container = document.getElementById('saleDepositContainer');
@@ -2562,6 +2510,9 @@
             container.classList.add('hidden');
             document.getElementById('saleDeposit').value = '0';
         }
+        const fulfillment=document.getElementById('saleFulfillment');
+        if(dType==='Deposit + COD'||dType==='Door to Door')fulfillment.value='delivery';
+        document.getElementById('saleDeliveryDateWrap').classList.toggle('hidden',fulfillment.value!=='delivery');
         calculateSaleRemaining();
     }
 
@@ -2570,140 +2521,85 @@
         let deposit = parseFloat(document.getElementById('saleDeposit').value) || 0;
         let remaining = Math.max(0, total - deposit);
 
+        const editIdx=document.getElementById('editSaleIndex').value,prev=editIdx!==''?db.sales[Number(editIdx)]:null;if(prev&&saleHasRecordedHistory(prev))remaining=Number(prev.remaining)||0;else if(['Full Paid','Self Pick-up'].includes(document.getElementById('saleDeliveryType').value))remaining=0;
         const remDisplay = document.getElementById('saleRemainingDisplay');
         if (remDisplay) remDisplay.innerText = Number(remaining).toLocaleString() + ' Ks';
     }
 
+    function saleHasRecordedHistory(s){return !!s&&(Array.isArray(s.payments)||!!s.fulfillment||(db.preorders||[]).some(p=>p.saleId!=null&&Number(p.saleId)===Number(s.id)));}
+    function validSaleDay(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;}
     async function saveSale() {
-        if (!saleFormIsCurrent()) return;
-        if (currentRole === 'Admin' && (ownerSaveBusy || !lastOwnerSnapshot || !isCloudSynced)) {
-            showToast('Cloud record not ready or another save is pending. Verify and retry.', 'error');
-            return;
-        }
-        let pendingName = document.getElementById('saleItemName').value.trim();
-        let pendingStock = document.getElementById('saleStockSelect').value;
-        let pendingPrice = document.getElementById('saleUnitPrice').value;
-        // Do not silently save only the previous cart if a new line is invalid.
-        if ((pendingName || pendingStock !== '' || pendingPrice !== '') && !addItemToSaleCart()) return;
-
-        if (currentSaleItems.length === 0) {
-            showToast("အနည်းဆုံး ပစ္စည်း (၁) မျိုး ထည့်သွင်းပါ။", "error");
-            return;
-        }
-
-        let editIndex = document.getElementById('editSaleIndex').value;
-        let custName = document.getElementById('saleCustName').value.trim();
-        let custPhone = document.getElementById('saleCustPhone').value.trim();
-        let custAddress = document.getElementById('saleCustAddress').value.trim();
-        let paymentType = document.getElementById('salePaymentType').value || 'Cash';
-        let deliveryType = document.getElementById('saleDeliveryType').value || 'Full Paid';
-        let deposit = deliveryType === 'Full Paid' ? 0 : Number(document.getElementById('saleDeposit').value);
-        let date = document.getElementById('saleDate').value || businessDate();
-        let totalQty = currentSaleItems.reduce((sum, i) => sum + Number(i.qty), 0);
-        let total = currentSaleItems.reduce((sum, i) => sum + (Number(i.qty) * Number(i.unitPrice)), 0);
-        // Validate amounts before changing any canonical inventory or sale record.
-        if (currentSaleItems.some(i => !Number.isSafeInteger(Number(i.qty)) || Number(i.qty) <= 0 || !Number.isFinite(Number(i.unitPrice)) || Number(i.unitPrice) <= 0) ||
-            !Number.isSafeInteger(totalQty) || !Number.isFinite(total) || total <= 0 || total > 1e12 ||
-            !Number.isFinite(deposit) || deposit < 0 || deposit > total) {
-            showToast('Check sale quantities, prices and deposit (0 to total).', 'error');
-            return;
-        }
-
-        let stockDelta = {};
-        if (editIndex !== '' && db.sales[editIndex]) {
-            getNormalizedSaleItems(db.sales[editIndex]).forEach(oi => {
-                if (oi.stockIndex !== null && oi.stockIndex !== undefined) {
-                    stockDelta[oi.stockIndex] = (stockDelta[oi.stockIndex] || 0) - (parseInt(oi.qty) || 0);
+        if (!saleFormIsCurrent()||!ownerWriteReady()) return;
+        if(currentRole!=='Admin'){showToast('Use authorized Staff or GM POS for sales.','error');return;}
+        if(ownerSaveBusy||!lastOwnerSnapshot||!isCloudSynced){showToast('Cloud record not ready or another save pending.','error');return;}
+        const get=id=>document.getElementById(id).value;
+        const idx=get('editSaleIndex'),previous=idx===''?null:db.sales[Number(idx)];
+        const custName=get('saleCustName').trim(),custPhone=get('saleCustPhone').trim(),custAddress=get('saleCustAddress').trim();
+        const paymentType=get('salePaymentType')||'Cash',deliveryType=get('saleDeliveryType')||'Full Paid',fulfillment=get('saleFulfillment'),deliveryDate=get('saleDeliveryDate');
+        const date=get('saleDate')||businessDate(),deposit=deliveryType==='Full Paid'||deliveryType==='Self Pick-up'?0:Number(get('saleDeposit'));
+        try{
+            if(previous&&saleHasRecordedHistory(previous)){
+                if(stableJson(currentSaleItems)!==stableJson(getNormalizedSaleItems(previous))||get('saleItemName').trim()||get('saleStockSelect')!==''||get('saleUnitPrice')!=='')throw Error('Receipt-bearing sale: item or quantity cannot be edited.');
+                const next=structuredClone(db),sale=next.sales[Number(idx)],links=next.preorders.filter(p=>p.saleId!=null&&Number(p.saleId)===Number(sale.id));
+                if(links.length>1)throw Error('Duplicate linked deliveries require review.');
+                if(links.length){const link=links[0];if(!custName||!custPhone||!custAddress)throw Error('Delivery customer, phone and address required.');
+                    if(!validSaleDay(deliveryDate)||deliveryDate<sale.date)throw Error('Valid delivery date needed (not before sale).');
+                    if(link.isCompleted&&deliveryDate!==link.pickupDate)throw Error('Completed delivery date cannot change.');
+                    if(!link.isCompleted){sale.deliveryDate=deliveryDate;link.pickupDate=deliveryDate;link.day=new Date(deliveryDate+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'});}
+                    Object.assign(link,{custName,phone:custPhone,where:custAddress});
                 }
-            });
-        }
-        currentSaleItems.forEach(ni => {
-            if (ni.stockIndex !== null && ni.stockIndex !== undefined) {
-                stockDelta[ni.stockIndex] = (stockDelta[ni.stockIndex] || 0) + (parseInt(ni.qty) || 0);
-            }
-        });
-
-        for (let sIdxStr in stockDelta) {
-            let sIdx = parseInt(sIdxStr);
-            if (db.stocks[sIdx] && db.stocks[sIdx].qty < stockDelta[sIdx]) {
-                showToast(`${db.stocks[sIdx].name} အတွက် စတော့လက်ကျန် မလုံလောက်ပါ။`, "error");
-                return;
-            }
-        }
-
-        if (editIndex === '' || currentRole === 'Admin') {
-            for (let sIdxStr in stockDelta) {
-                let sIdx = parseInt(sIdxStr);
-                if (db.stocks[sIdx]) {
-                    db.stocks[sIdx].qty -= stockDelta[sIdx];
+                Object.assign(sale,{custName,custPhone,custAddress});db=next;
+            }else{
+                if((get('saleItemName').trim()||get('saleStockSelect')!==''||get('saleUnitPrice')!=='')&&!addItemToSaleCart())return;
+                if(!currentSaleItems.length)throw Error('Add at least one item.');
+                const totalQty=currentSaleItems.reduce((a,i)=>a+Number(i.qty),0),total=currentSaleItems.reduce((a,i)=>a+Number(i.qty)*Number(i.unitPrice),0);
+                if(!validSaleDay(date)||currentSaleItems.some(i=>!Number.isSafeInteger(Number(i.qty))||Number(i.qty)<=0||!Number.isFinite(Number(i.unitPrice))||Number(i.unitPrice)<=0)||!Number.isSafeInteger(totalQty)||!Number.isFinite(total)||total<=0||total>1e12||!Number.isFinite(deposit)||deposit<0||deposit>total)throw Error('Invalid date, quantity, price or deposit.');
+                if(idx===''){
+                    const items=currentSaleItems.map(i=>i.stockIndex==null?{itemName:i.itemName,stockIndex:null,qty:Number(i.qty),unitPrice:Number(i.unitPrice),cogs:0}:{sku:db.stocks[i.stockIndex]?.sku,qty:Number(i.qty),unitPrice:Number(i.unitPrice)});
+                    if(items.some(i=>i.stockIndex!==null&&!i.sku))throw Error('Stock changed; reopen sale.');
+                    db=SanMawCore.addRecord(db,'admin','sale',{items,date,paymentType,deliveryType,deposit,custName,custPhone,custAddress,fulfillment,...(fulfillment==='delivery'?{deliveryDate}:{})},SanMawCore.nextRecordId(db));
+                }else{
+                    if(!previous)throw Error('Sale changed; reopen.');
+                    const next=structuredClone(db),deltas={};
+                    getNormalizedSaleItems(previous).forEach(i=>{if(i.stockIndex!=null)deltas[i.stockIndex]=(deltas[i.stockIndex]||0)-Number(i.qty);});
+                    currentSaleItems.forEach(i=>{if(i.stockIndex!=null)deltas[i.stockIndex]=(deltas[i.stockIndex]||0)+Number(i.qty);});
+                    for(const [k,q] of Object.entries(deltas)){if(!next.stocks[k]||Number(next.stocks[k].qty)<q)throw Error('Insufficient or changed stock.');next.stocks[k].qty-=q;}
+                    const unchanged=stableJson(getNormalizedSaleItems(previous))===stableJson(currentSaleItems);
+                    const totalCogs=unchanged&&previous.totalCogs!=null?Number(previous.totalCogs):currentSaleItems.reduce((a,i)=>a+Number(i.qty)*(Number(i.cogs)||0),0);
+                    const remaining=['Deposit + COD','Door to Door'].includes(deliveryType)?total-deposit:0;
+                    next.sales[Number(idx)]={...previous,stockIndex:currentSaleItems.length===1?currentSaleItems[0].stockIndex:null,items:structuredClone(currentSaleItems),custName,custPhone,custAddress,itemName:currentSaleItems.map(i=>i.itemName+' ('+i.qty+')').join(', '),qty:totalQty,unitPrice:total/totalQty,total,totalCogs,paymentType,deliveryType,deposit,remaining,date,cogs:totalCogs/totalQty};db=next;
                 }
             }
-        }
-
-        // Existing sale lines carry their original cost; edits must not reprice past profit.
-        let totalCogs = currentSaleItems.reduce((sum, i) => sum + Number(i.qty) * (Number(i.cogs) || 0), 0);
-        const previousSale = editIndex !== '' ? db.sales[editIndex] : null;
-        if (previousSale && previousSale.totalCogs != null &&
-            JSON.stringify(getNormalizedSaleItems(previousSale)) === JSON.stringify(currentSaleItems)) {
-            totalCogs = Number(previousSale.totalCogs) || 0;
-        }
-        let combinedItemName = currentSaleItems.map(i => `${i.itemName} (${i.qty})`).join(', ');
-        let remaining = (deliveryType === 'Deposit + COD' || deliveryType === 'Door to Door') ? Math.max(0, total - deposit) : 0;
-
-        let saleObj = {
-            id: editIndex === '' ? Date.now() : db.sales[editIndex].id,
-            stockIndex: currentSaleItems.length === 1 ? currentSaleItems[0].stockIndex : null,
-            items: currentSaleItems,
-            custName,
-            custPhone,
-            custAddress,
-            itemName: combinedItemName,
-            qty: totalQty,
-            unitPrice: totalQty > 0 ? (total / totalQty) : 0,
-            total,
-            totalCogs,
-            paymentType,
-            deliveryType,
-            deposit,
-            remaining,
-            date,
-            cogs: totalQty > 0 ? (totalCogs / totalQty) : 0
-        };
-
-        if (editIndex === '') {
-            db.sales.push(saleObj);
-            if (await saveData()) {
-                showToast("အရောင်းအသစ် သိမ်းဆည်းပြီးပါပြီ။", "success");
-                closeModal('saleModal');
-                renderAll();
-            }
-        } else {
-            if (currentRole === 'Admin') {
-                db.sales[editIndex] = saleObj;
-                if (await saveData()) {
-                    showToast("အရောင်းစာရင်း ပြင်ဆင်ပြီးပါပြီ။", "success");
-                    closeModal('saleModal');
-                    renderAll();
-                }
-            } else {
-                db.approvals.push({
-                    id: Date.now(),
-                    type: 'sale_edit',
-                    targetId: saleObj.id,
-                    targetIndex: parseInt(editIndex),
-                    custName: custName || 'Sale',
-                    detail: `အရောင်းပြင်ရန်: ${combinedItemName}`,
-                    newData: saleObj,
-                    actionType: 'Edit Sale'
-                });
-                if(!await saveData())return;
-                closeModal('saleModal');
-                renderSales();
-                showToast("Admin ထံသို့ အရောင်းပြင်ရန် Approval တောင်းဆိုချက် ပို့လိုက်ပါပြီ။", "success");
-            }
-        }
+            if(await saveData()){showToast('အရောင်းစာရင်း သိမ်းဆည်းပြီးပါပြီ။','success');closeModal('saleModal');renderAll();}
+        }catch(err){showToast(err.message||'Sale could not be saved.','error');}
     }
 
+    let saleCollectionTarget=null;
+    function openSaleCollection(mode,saleId){
+        if(currentRole!=='Admin'||!ownerWriteReady())return;
+        const sale=db.sales.find(s=>Number(s.id)===Number(saleId));if(!sale){showToast('Sale changed. Reopen the list.','error');return;}
+        const due=Number(sale.remaining)||0;
+        if(mode==='balance'&&due<=0){showToast('Already full paid.','error');return;}
+        saleCollectionTarget={mode,saleId:sale.id,fingerprint:stableJson({sales:db.sales,preorders:db.preorders})};
+        document.getElementById('saleCollectionTitle').textContent=mode==='delivery'?'Deli completion / ပို့ပြီး':'Full Paid / ကျန်ငွေ လက်ခံပြီး';
+        document.getElementById('saleCollectionSummary').textContent=due>0?'Actual remaining receipt: '+due.toLocaleString()+' Ks. Confirm only after receiving.':'Already full paid; mark delivery complete without a new receipt.';
+        document.getElementById('saleCollectionDate').value=businessDate();
+        document.getElementById('saleCollectionMethod').value='Cash';
+        document.getElementById('saleCollectionMethodWrap').classList.toggle('hidden',due<=0);
+        document.getElementById('saleCollectionConfirm').disabled=false;
+        document.getElementById('saleCollectionModal').classList.remove('hidden');
+    }
+    async function commitSaleCollection(){
+        if(currentRole!=='Admin'||!ownerWriteReady()||!saleCollectionTarget)return;
+        const t=saleCollectionTarget;if(t.fingerprint!==stableJson({sales:db.sales,preorders:db.preorders})){showToast('Sales or delivery changed; reopen and review.','error');return;}
+        const date=document.getElementById('saleCollectionDate').value,paymentType=document.getElementById('saleCollectionMethod').value;
+        if(!validSaleDay(date)||date>businessDate()){showToast('Enter actual date, not a future date.','error');return;}
+        const btn=document.getElementById('saleCollectionConfirm');btn.disabled=true;
+        try{const info={date,paymentType};db=t.mode==='balance'?SanMawCore.collectSaleBalance(db,'admin',t.saleId,info):SanMawCore.settleSaleDelivery(db,'admin',t.saleId,info);
+            if(await saveData()){saleCollectionTarget=null;closeModal('saleCollectionModal');renderAll();showToast('အောင်မြင်စွာ သိမ်းဆည်းပြီးပါပြီ။','success');}
+        }catch(err){showToast(err.message||'Could not record receipt.','error');}
+        finally{btn.disabled=false;}
+    }
     function renderSales() {
         const tbody = document.getElementById('salesTableBody');
         const monthFilter = document.getElementById('salesMonthFilter');
@@ -2743,8 +2639,8 @@
             let realIdx = db.sales.indexOf(s);
             let items = getNormalizedSaleItems(s);
             // Same historical COGS basis as the financial report, not today's stock price.
-            let totalCost = s.totalCogs != null ? Number(s.totalCogs) || 0 :
-                items.reduce((sum, it) => sum + Number(it.qty || 0) * Number(it.cogs || 0), 0);
+            const rowFinance=SanMawCore.financial([s],[],[],[]);
+            let totalCost=rowFinance.cogs;
 
             let totalRev = parseFloat(s.total) || items.reduce((sum, it) => sum + ((it.qty || 0) * (it.unitPrice || 0)), 0);
             let profit = totalRev - totalCost;
@@ -2770,10 +2666,10 @@
                 <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${s.qty}</td>
                 <td class="p-3 text-right">
                     <div class="font-bold text-slate-900 dark:text-slate-100">${Number(totalRev).toLocaleString()} Ks</div>
-                    ${s.remaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(s.remaining).toLocaleString()} Ks</div>` : ''}
+                    ${s.remaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(s.remaining).toLocaleString()} Ks</div>` : `<div class="text-[10px] text-emerald-700 font-semibold">Full Paid</div>`}
                 </td>
-                <td class="p-3 text-right font-bold text-emerald-600 admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
-                    +${Number(profit).toLocaleString()} Ks
+                <td class="p-3 text-right font-bold ${profit<0?'text-rose-600':'text-emerald-600'} admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
+                    ${profit>=0?'+':''}${Number(profit).toLocaleString()} Ks
                 </td>
                 <td class="p-3 text-right font-bold text-indigo-600 admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
                     ${margin}%
@@ -2790,6 +2686,14 @@
                     </div>
                 </td>
             `;
+            const actions=tr.querySelector('td:last-child > div');
+            if(actions&&currentRole==='Admin'){
+                actions.classList.add('flex-wrap','gap-1');
+                if(Number(s.remaining)>0){const collect=document.createElement('button');collect.type='button';collect.className='bg-emerald-600 text-white px-2.5 py-2 rounded-lg text-xs font-semibold';collect.textContent='Full Paid / ကျန်ငွေ လက်ခံပြီး';collect.onclick=()=>openSaleCollection('balance',s.id);actions.append(collect);}
+                const remove=actions.querySelector('button[onclick^="deleteSale("]');if(remove&&saleHasRecordedHistory(s)){remove.disabled=true;remove.title='Receipt history protected. Use a reviewed correction, not deletion.';}
+                if(s.fulfillment){const tag=document.createElement('small');tag.className='block text-xs mt-1 text-slate-500';tag.textContent=s.fulfillment==='delivery'?'Delivery · '+(s.deliveryDate||''):'Self Pick-up';tr.cells[1].append(tag);}
+                if(rowFinance.profitProvisional){const warn=document.createElement('small');warn.textContent='COGS မပြည့်စုံ • ယာယီအမြတ်';warn.className='block text-[10px] text-amber-700';tr.cells[4].append(warn);}
+            }
             tbody.appendChild(tr);
         });
     }
@@ -2882,7 +2786,7 @@
 
     async function deleteSale(index) {
         if(!ownerWriteReady())return;
-        if(!db.sales[index]||!confirm('Confirm deletion of this one record?'))return;
+        if(!db.sales[index])return;if(saleHasRecordedHistory(db.sales[index])){showToast('Receipt history protected; direct delete not allowed.','error');return;}if(!confirm('Confirm deletion of this one record?'))return;
         let s = db.sales[index];
         if (currentRole === 'Admin') {
             getNormalizedSaleItems(s).forEach(it => {
@@ -3274,6 +3178,7 @@
 
     function editPreorder(index) {
         let p = db.preorders[index];
+        if(!p)return;if(p.saleId!=null){const saleIndex=db.sales.findIndex(s=>Number(s.id)===Number(p.saleId));if(saleIndex<0){showToast('Linked sale not found.','error');return;}if(currentRole==='Admin')openSaleModal(saleIndex);return;}
         document.getElementById('editPreorderIndex').value = index;
         document.getElementById('preCustName').value = p.custName || '';
         document.getElementById('preCustPhone').value = p.phone || p.custPhone || '';
@@ -3292,6 +3197,7 @@
     async function savePreorder() {
         if(!ownerWriteReady())return;
         let index = document.getElementById('editPreorderIndex').value;
+        if(index!==''&&db.preorders[index]?.saleId!=null){showToast('Edit linked delivery through Sales.','error');return;}
         let custName = document.getElementById('preCustName').value.trim();
         let phone = document.getElementById('preCustPhone').value.trim();
         let where = document.getElementById('preWhere').value.trim();
@@ -3378,6 +3284,7 @@
             return;
         }
 
+        if(p.saleId!=null){openSaleCollection('delivery',p.saleId);return;}
         activeCompletePreorderIdx = index;
         document.getElementById('preorderCompleteModal').classList.remove('hidden');
         
@@ -3411,12 +3318,12 @@
         if(!ownerWriteReady())return;
         if (activeCompletePreorderIdx === null || activeCompletePreorderIdx === undefined) return;
         let p = db.preorders[activeCompletePreorderIdx];
-        if (!p) return;
+        if (!p) return;if(p.saleId!=null){showToast('Use linked delivery completion.','error');return;}
 
         p._originalDeposit = p.deposit;
         p.deposit = p.fullPrice;
         p.remaining = 0;
-        p.isCompleted = true;
+        p.isCompleted = true; p.completedAt=businessDate();
 
         if(!await saveData())return;
         closeModal('preorderCompleteModal');
@@ -3460,6 +3367,7 @@
                     <div>ရက်စွဲ: <strong class="text-amber-800 dark:text-amber-300 font-mono">${p.pickupDate || p.date || '-'}</strong></div>
                 </div>
             `;
+            if(p.saleId!=null){const b=div.querySelector('button[onclick^="deleteCompletedPreorder("]');if(b){b.disabled=true;b.title='Linked sale receipt history protected';}}
             container.appendChild(div);
         });
 
@@ -3473,7 +3381,7 @@
             return;
         }
         let p = db.preorders[index];
-        if (!p) return;
+        if (!p) return;if(p.saleId!=null){showToast('Completed sale-linked delivery history protected.','error');return;}
 
         let originalDeposit = p._originalDeposit !== undefined ? p._originalDeposit : Math.min(p.deposit, p.fullPrice - (p.remaining || 0));
         p.deposit = originalDeposit > 0 ? originalDeposit : 0;
@@ -3489,7 +3397,7 @@
 
     async function deletePreorder(index) {
         if(!ownerWriteReady())return;
-        if(!db.preorders[index]||!confirm('Confirm deletion of this one record?'))return;
+        if(!db.preorders[index])return;if(db.preorders[index].saleId!=null){showToast('Linked delivery protected. Edit the linked Sale instead.','error');return;}if(!confirm('Confirm deletion of this one record?'))return;
         let p = db.preorders[index];
         if (currentRole === 'Admin') {
             db.preorders.splice(index, 1);
@@ -3590,6 +3498,7 @@
                     </div>
                 </div>
             `;
+            if(p.saleId!=null){const rem=Number(p.remaining)||0,info=document.createElement('p');info.className='text-xs font-semibold '+(rem>0?'text-rose-700':'text-emerald-700');info.textContent='Sale #'+p.saleId+' · '+(rem>0?'COD due '+rem.toLocaleString()+' Ks':'Full Paid');card.append(info);const del=card.querySelector('button[onclick^="deletePreorder("]');if(del){del.disabled=true;del.title='Linked sale delivery protected';}}
             container.appendChild(card);
         });
     }
@@ -3775,6 +3684,10 @@
         let app = db.approvals[index];
 
         if (!app) return;
+        if(['sale','sale_edit','preorder','preorder_edit'].includes(app.type)){
+            const saleType=app.type.startsWith('sale'),target=(saleType?db.sales:db.preorders)[app.targetIndex];
+            if(!target||String(target.id)!==String(app.targetId)||(saleType?saleHasRecordedHistory(target):target.saleId!=null)){showToast('Request stale or linked receipt history protected; reject and review current record.','error');return;}
+        }
         if (app.type === 'stock') {
             // Legacy approval uses stable SKU, never a stale array index, and preserves historic sales.
             const st=db.stocks.find(x=>x.sku===app.targetId);

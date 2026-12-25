@@ -57,9 +57,45 @@ function applyDirectStockChange(db,role,action,input,photoId){
   if(action==='stock_edit')next.stocks[idx].cogs=positive(input.cogs,'cogs',false,true);
   return next;
 }
-// Cash received is the existing POS revenue basis; booked sales and unpaid balances
-// are shown separately so deposits are not mistaken for full receipts.
-function financial(sales,expenses,purchases,deliveries){
+// Amounts and receipt dates are separate from the original sale/COGS date.
+// Legacy rows have a recorded amount but no independent receipt date; preserve
+// their prior basis with an explicit warning rather than fabricating receipts.
+const validMoney = v => (typeof v==='number'||(typeof v==='string'&&v.trim()!=='')) && Number.isFinite(Number(v)) && Number(v)>=0;
+const validDate = d => {try{date(d);return true;}catch{return false;}};
+const equalMoney=(a,b)=>Math.abs(a-b)<=Math.max(1e-7,Number.EPSILON*Math.max(Math.abs(a),Math.abs(b))*4);
+const knownReceiptMethod=v=>PAYMENTS.has(v)||v==='Unassigned';
+function saleTotal(s){
+  return validMoney(s.total)?Number(s.total):saleItems(s).reduce((sum,i)=>sum+num(i.qty)*num(i.unitPrice),0);
+}
+function historicalCost(s){
+  const items=saleItems(s),lines=items.reduce((sum,i)=>sum+num(i.qty)*(validMoney(i.cogs)?Number(i.cogs):0),0);
+  const lineMissing=items.some(i=>!validMoney(i.cogs)||Number(i.cogs)<=0);
+  const totalKnown=validMoney(s.totalCogs);
+  const cost=totalKnown?Number(s.totalCogs):lines;
+  const mismatch=totalKnown&&!lineMissing&&!equalMoney(cost,lines);
+  // A null/empty/invalid aggregate falls back ONLY to recorded historical line
+  // costs. Never look up current inventory cost for an existing sale.
+  return {cost,missing:cost<=0||lineMissing||mismatch,mismatch};
+}
+function legacyReceipt(s,total){
+  const deposit=validMoney(s.deposit)?Math.min(total,Number(s.deposit)):null;
+  const remaining=validMoney(s.remaining)?Math.min(total,Number(s.remaining)):null;
+  let received;
+  if(remaining!==null&&remaining>0)received=deposit===null?total-remaining:deposit;
+  else if(remaining!==null)received=total;
+  else if(s.deliveryType==='Deposit + COD'||s.deliveryType==='Door to Door')received=deposit??0;
+  else received=total;
+  return {date:s.date,amount:Math.max(0,Math.min(total,received)),paymentType:knownReceiptMethod(s.paymentType)?s.paymentType:'Unassigned'};
+}
+function saleReceiptView(s,total){
+  if(!Array.isArray(s.payments))return {receipts:[legacyReceipt(s,total)],legacy:true};
+  return {receipts:s.payments,legacy:!!s.legacyPaymentDateAssumed};
+}
+function financial(sales,expenses,purchases,deliveries,range){
+  sales=asArray(sales);expenses=asArray(expenses);purchases=asArray(purchases);deliveries=asArray(deliveries);
+  if(range){date(range.from);date(range.to);if(range.from>range.to)throw Error('invalid-range');}
+  const within=d=>!range||validDate(d)&&d>=range.from&&d<=range.to;
+  const asOf=d=>!range||validDate(d)&&d<=range.to;
   const methods=['Cash','K Pay','UAB Pay','Banking','Unassigned'];
   const breakdown=Object.fromEntries(methods.map(x=>[x,{inflow:0,outflow:0}]));
   const add=(method,column,amount)=>{
@@ -67,34 +103,127 @@ function financial(sales,expenses,purchases,deliveries){
       const cash=Math.floor(amount/2);breakdown.Cash[column]+=cash;breakdown.Banking[column]+=amount-cash;
     }else breakdown[Object.hasOwn(breakdown,method)?method:'Unassigned'][column]+=amount;
   };
-  let revenue=0,bookedSales=0,outstanding=0,cogs=0,missingCost=0;
+  let revenue=0,saleReceipts=0,bookedSales=0,outstanding=0,outstandingTotal=0,cogs=0,missingCost=0,costMismatch=0,uncertainPaymentDates=0,receiptIssues=0,legacyDeliveryReceipts=0,legacyDeliveryCount=0,legacyDeliveryOutstanding=0,deliveryLinkIssues=0;
   for(const s of sales){
-    const items=saleItems(s), total=s.total==null?items.reduce((sum,i)=>sum+num(i.qty)*num(i.unitPrice),0):num(s.total);
-    const received=num(s.remaining)>0?num(s.deposit):total;
-    bookedSales+=total;outstanding+=Math.max(0,num(s.remaining));revenue+=received;add(s.paymentType||'Cash','inflow',received);
-    cogs+=s.totalCogs!==undefined?num(s.totalCogs):items.reduce((sum,i)=>sum+num(i.qty)*num(i.cogs),0);
-    if(items.some(i=>num(i.cogs)<=0))missingCost++;
+    const total=saleTotal(s),booked=within(s.date);
+    if(booked){
+      bookedSales+=total;
+      const h=historicalCost(s);cogs+=h.cost;if(h.missing)missingCost++;if(h.mismatch)costMismatch++;
+    }
+    const {receipts,legacy}=saleReceiptView(s,total);
+    let paidAsOf=0,allPaid=0,anyReceiptInRange=false,issue=false,uncertain=false;
+    for(const p of receipts){
+      if(!p||!validMoney(p.amount)){issue=true;continue;}
+      const amount=Number(p.amount);if(amount===0)continue;
+      if(!validDate(p.date)){uncertain=true;issue=true;}
+      if(!knownReceiptMethod(p.paymentType))issue=true;
+      if(validDate(p.date)&&validDate(s.date)&&p.date<s.date)issue=true;
+      allPaid+=amount;
+      if(asOf(p.date))paidAsOf+=amount;
+      if(within(p.date)){saleReceipts+=amount;revenue+=amount;add(p.paymentType,'inflow',amount);anyReceiptInRange=true;}
+    }
+    if(legacy&&receipts.some(p=>validMoney(p?.amount)&&Number(p.amount)>0))uncertain=true;
+    if(Array.isArray(s.payments)&&(!validMoney(s.remaining)||!equalMoney(total-allPaid,Number(s.remaining))))issue=true;
+    if(!Array.isArray(s.payments)&&validMoney(s.remaining)&&!equalMoney(total-allPaid,Number(s.remaining)))issue=true;
+    if(allPaid>total&&!equalMoney(allPaid,total))issue=true;
+    if(uncertain&&(booked||anyReceiptInRange||receipts.some(p=>!validDate(p?.date))))uncertainPaymentDates++;
+    if(issue&&(booked||anyReceiptInRange||asOf(s.date)))receiptIssues++;
+    if(asOf(s.date)){const unpaid=Math.max(0,total-paidAsOf);outstandingTotal+=unpaid;if(booked)outstanding+=unpaid;}
   }
-  for(const p of deliveries){const received=p.isCompleted?num(p.fullPrice):num(p._originalDeposit??p.deposit);revenue+=received;add(p.paymentType||'Unassigned','inflow',received);}
+  for(const p of deliveries){
+    // Linked records are fulfillment projections of sales, NEVER another receipt.
+    if(p.saleId!==undefined&&p.saleId!==null){
+      if(within(p.pickupDate)&&!sales.some(s=>String(s.id)===String(p.saleId)))deliveryLinkIssues++;
+      continue;
+    }
+    if(!within(p.pickupDate))continue;
+    legacyDeliveryCount++;
+    const received=p.isCompleted?Math.max(0,num(p.fullPrice)):Math.max(0,num(p._originalDeposit??p.deposit));
+    legacyDeliveryOutstanding+=p.isCompleted?0:Math.max(0,num(p.remaining));
+    legacyDeliveryReceipts+=received;revenue+=received;add(p.paymentType||'Unassigned','inflow',received);
+    if(received>0)uncertainPaymentDates++;
+  }
   let expense=0,purchase=0;
-  for(const e of expenses){const a=num(e.amount);expense+=a;add(e.paymentType||'Cash','outflow',a);}
-  for(const p of purchases){const a=num(p.amount);purchase+=a;add(p.paymentType||'Cash','outflow',a);}
-  return {revenue,bookedSales,outstanding,cogs,grossProfit:revenue-cogs,expenses:expense,netProfit:revenue-cogs-expense,purchases:purchase,netCashFlow:revenue-expense-purchase,missingCost,breakdown};
+  for(const e of expenses){if(!within(e.date))continue;const a=num(e.amount);expense+=a;add(e.paymentType||'Unassigned','outflow',a);}
+  for(const p of purchases){if(!within(p.date))continue;const a=num(p.amount);purchase+=a;add(p.paymentType||'Unassigned','outflow',a);}
+  const grossProfit=bookedSales-cogs,netProfit=grossProfit-expense;
+  return {revenue,saleReceipts,bookedSales,outstanding,outstandingTotal,cogs,grossProfit,netProfit,bookedGrossProfit:grossProfit,bookedNetProfit:netProfit,expenses:expense,purchases:purchase,netCashFlow:revenue-expense-purchase,cashNetChange:breakdown.Cash.inflow-breakdown.Cash.outflow,missingCost,profitProvisional:missingCost>0,costMismatch,uncertainPaymentDates,receiptIssues,legacyDeliveryReceipts,legacyDeliveryCount,legacyDeliveryOutstanding,deliveryLinkIssues,breakdown};
+}
+function linkedDelivery(db,saleId,required=false){
+  const matches=asArray(db.preorders).filter(p=>p.saleId!==undefined&&p.saleId!==null&&String(p.saleId)===String(saleId));
+  if(matches.length>1||(required&&matches.length!==1))throw Error('invalid-linked-delivery');
+  return matches[0];
+}
+function findSale(db,saleId){
+  if(!Number.isSafeInteger(saleId)||saleId<=0)throw Error('invalid-sale-id');
+  const matches=asArray(db.sales).filter(s=>s.id===saleId);
+  if(matches.length!==1)throw Error('unknown-sale');
+  return matches[0];
+}
+function validatePaymentHistory(s,total,paid,receiptDate){
+  if(!Array.isArray(s.payments))throw Error('invalid-payment-history');
+  let sum=0;
+  for(const p of s.payments){
+    if(!p||!validDate(p.date)||p.date<s.date||p.date>receiptDate||!validMoney(p.amount)||Number(p.amount)<=0||!knownReceiptMethod(p.paymentType))throw Error('invalid-payment-history');
+    sum+=Number(p.amount);
+  }
+  if(!equalMoney(sum,paid)||sum>total&&!equalMoney(sum,total))throw Error('invalid-payment-history');
+}
+// A collection is independent of a delivery completion. Only management may
+// collect the exact currently outstanding amount (no zero/duplicate receipt).
+function collectSaleBalance(db,role,saleId,input){
+  if(!management(role))throw Error('permission-denied');
+  const next=clone(db),s=findSale(next,saleId),receiptDate=date(input?.date),method=payment(input?.paymentType);
+  date(s.date);if(receiptDate<s.date)throw Error('invalid-payment-date');
+  const total=saleTotal(s);
+  if(!validMoney(total)||total<=0||!validMoney(s.remaining)||Number(s.remaining)>total)throw Error('invalid-sale-balance');
+  const remaining=Number(s.remaining);if(remaining<=0)throw Error('sale-already-paid');
+  const paid=total-remaining;
+  const link=linkedDelivery(next,saleId,s.fulfillment==='delivery');
+  if(link&&(link.isCompleted||!validMoney(link.fullPrice)||!equalMoney(Number(link.fullPrice),total)||!validMoney(link.remaining)||!equalMoney(Number(link.remaining),remaining)))throw Error('invalid-linked-delivery');
+  if(!Array.isArray(s.payments)){
+    const old=legacyReceipt(s,total);
+    // Validate against stored balance; do not guess if old deposit and
+    // outstanding are internally inconsistent.
+    if(!equalMoney(old.amount,paid)||paid>0&&!PAYMENTS.has(s.paymentType))throw Error('invalid-legacy-payment-balance');
+    s.payments=old.amount>0?[old]:[];s.legacyPaymentDateAssumed=true;
+  }
+  validatePaymentHistory(s,total,paid,receiptDate);
+  s.payments.push({date:receiptDate,amount:remaining,paymentType:method});
+  s.remaining=0;
+  if(link){link.deposit=link.fullPrice;link.remaining=0;}
+  return next;
+}
+// Full-paid delivery completion never records another receipt. COD completion
+// collects only the still-outstanding amount and marks completion atomically.
+function settleSaleDelivery(db,role,saleId,input,id){
+  if(!management(role))throw Error('permission-denied');
+  const rawSale=findSale(db,saleId),rawLink=linkedDelivery(db,saleId,true),receiptDate=date(input?.date);
+  date(rawSale.date);if(receiptDate<rawSale.date)throw Error('invalid-payment-date');
+  if(rawSale.fulfillment!=='delivery')throw Error('invalid-linked-delivery');
+  if(rawLink.isCompleted)throw Error('delivery-already-completed');
+  if(!validMoney(rawSale.remaining))throw Error('invalid-sale-balance');
+  const next=Number(rawSale.remaining)>0?collectSaleBalance(db,role,saleId,input):clone(db);
+  const s=findSale(next,saleId),link=linkedDelivery(next,saleId,true),total=saleTotal(s);
+  if(!validMoney(total)||total<=0||!validMoney(link.fullPrice)||!equalMoney(Number(link.fullPrice),total)||!validMoney(link.remaining)||Number(link.remaining)!==0)throw Error('invalid-linked-delivery');
+  validatePaymentHistory(s,total,total,receiptDate);
+  link.isCompleted=true;link.isArrived=true;link.completedAt=receiptDate;
+  return next;
 }
 function snapshot(db, role, {from,to}) {
   requireRole(role); date(from); date(to); if(from>to || Date.parse(to)-Date.parse(from)>366*86400000) throw new Error('invalid-range');
   const within = d => typeof d === 'string' && d>=from && d<=to;
   const gm = management(role);
   const stocks = asArray(db.stocks).map((s,index)=>safeStock(s,db,index,gm));
-  const sales = asArray(db.sales).filter(s=>within(s.date)).map(s=>({...pick(s,['id','custName','itemName','qty','total','paymentType','deliveryType','date','deposit','remaining','custPhone','custAddress',...(gm?['totalCogs']:[])]),items:saleItems(s).map(i=>pick(i,['itemName','qty','unitPrice',...(gm?['cogs']:[])]))}));
+  const sales = asArray(db.sales).filter(s=>within(s.date)).map(s=>({...pick(s,['id','custName','itemName','qty','total','paymentType','deliveryType','date','deposit','remaining','custPhone','custAddress','fulfillment','deliveryDate','payments','legacyPaymentDateAssumed',...(gm?['totalCogs']:[])]),items:saleItems(s).map(i=>pick(i,['itemName','qty','unitPrice',...(gm?['cogs']:[])]))}));
   const expenses = asArray(db.expenses).filter(e=>within(e.date)).map(e=>pick(e,['id','title','category','paymentType','amount','date']));
   const workers = asArray(db.workers).map(w=>({...pick(w,['id','name','role']),attendance:Object.fromEntries(Object.entries(w.attendance||{}).filter(([d])=>within(d)))}));
-  const deliveries=asArray(db.preorders).filter(p=>within(p.pickupDate)).map(p=>pick(p,['id','custName','phone','where','pickupDate','day','note','isArrived','isCompleted','deposit','fullPrice','remaining']));
+  const deliveries=asArray(db.preorders).filter(p=>within(p.pickupDate)).map(p=>pick(p,['id','custName','phone','where','pickupDate','day','note','isArrived','isCompleted','deposit','fullPrice','remaining','saleId','fulfillment','deliveryType','paymentType','completedAt']));
   const purchases=asArray(db.purchases).filter(p=>within(p.date)).map(p=>pick(p,['id','title','supplier','amount','date','paymentType']));
   const suppliers=asArray(db.suppliers).map(p=>pick(p,['id','name','phone']));
   const result={role,from,to,stocks,sales,expenses,workers,deliveries,purchases,suppliers};
   if(gm){
-    result.finance={...financial(sales,expenses,purchases,asArray(db.preorders).filter(p=>within(p.pickupDate))),stockCostMissing:stocks.filter(s=>num(s.cogs)<=0).length};
+    result.finance={...financial(asArray(db.sales),asArray(db.expenses),asArray(db.purchases),asArray(db.preorders),{from,to}),stockCostMissing:stocks.filter(s=>num(s.cogs)<=0).length};
   }
   // No raw document, unknown fields, PIN, capital, or other settings are ever returned.
   return result;
@@ -121,18 +250,36 @@ function addRecord(db, role, action, input, id) {
     if(!Array.isArray(i.items)||!i.items.length||i.items.length>30) throw new Error('invalid-items');
     const items=[];
     for(const line of i.items){
+      if(role==='admin'&&line.stockIndex===null){
+        if(line.cogs!==undefined&&line.cogs!==0)throw Error('invalid-item-field');
+        items.push({stockIndex:null,itemName:string(line.itemName,'item'),qty:positive(line.qty,'quantity',true),unitPrice:positive(line.unitPrice,'price'),cogs:0});
+        continue;
+      }
       if(Object.hasOwn(line,'cogs')||Object.hasOwn(line,'stockIndex')) throw new Error('invalid-item-field');
       const sku=string(line.sku,'sku',true,80), idx=next.stocks.findIndex(s=>s.sku===sku);
       if(idx<0) throw new Error('unknown-stock');
       const st=next.stocks[idx], qty=positive(line.qty,'quantity',true), unitPrice=positive(line.unitPrice,'price');
       if(num(st.qty)<qty) throw new Error('insufficient-stock');
-      st.qty-=qty; items.push({stockIndex:idx,itemName:st.name,qty,unitPrice,cogs:num(st.cogs)});
+      st.qty-=qty; items.push({stockIndex:idx,itemName:st.name,qty,unitPrice,cogs:validMoney(st.cogs)?Number(st.cogs):0});
     }
     const qty=items.reduce((a,l)=>a+l.qty,0), total=items.reduce((a,l)=>a+l.qty*l.unitPrice,0), totalCogs=items.reduce((a,l)=>a+l.qty*l.cogs,0);
-    if(!Number.isFinite(total)||total>1e12) throw new Error('invalid-total');
+    if(!Number.isFinite(total)||total>1e12||!Number.isFinite(totalCogs)||totalCogs>Number.MAX_SAFE_INTEGER) throw new Error('invalid-total');
     const deliveryType=string(i.deliveryType,'delivery-type'); if(!['Full Paid','Deposit + COD','Door to Door'].includes(deliveryType)) throw new Error('invalid-delivery-type');
-    const deposit=deliveryType==='Full Paid'?0:positive(i.deposit??0,'deposit',false,true); if(deposit>total) throw new Error('invalid-deposit');
-    next.sales.push({id,stockIndex:items.length===1?items[0].stockIndex:null,items,custName:string(i.custName??'','customer',false),custPhone:string(i.custPhone??'','phone',false,80),custAddress:string(i.custAddress??'','address',false),itemName:items.map(l=>`${l.itemName} (${l.qty})`).join(', '),qty,unitPrice:total/qty,total,totalCogs,paymentType:payment(i.paymentType),deliveryType,deposit,remaining:deliveryType==='Full Paid'?0:total-deposit,date:date(i.date),cogs:totalCogs/qty});
+    const fulfillment=i.fulfillment??(deliveryType==='Full Paid'?'pickup':'delivery');
+    if(!['pickup','delivery'].includes(fulfillment)||fulfillment==='pickup'&&deliveryType!=='Full Paid')throw Error('invalid-fulfillment');
+    const saleDate=date(i.date),deliveryDate=fulfillment==='delivery'?i.deliveryDate:undefined;
+    if(fulfillment==='delivery'&&(!validDate(deliveryDate)||deliveryDate<saleDate))throw Error('invalid-delivery-date');
+    const deposit=deliveryType==='Full Paid'?0:positive(i.deposit??0,'deposit',false,true); if(deliveryType!=='Full Paid'&&deposit>=total) throw new Error('invalid-deposit');
+    if(!Number.isSafeInteger(id)||id<=0||next.sales.some(s=>String(s.id)===String(id)))throw Error('invalid-sale-id');
+    const method=payment(i.paymentType),custName=string(i.custName??'','customer',fulfillment==='delivery'),custPhone=string(i.custPhone??'','phone',fulfillment==='delivery',80),custAddress=string(i.custAddress??'','address',fulfillment==='delivery');
+    const received=deliveryType==='Full Paid'?total:deposit,remaining=total-received,itemName=items.map(l=>`${l.itemName} (${l.qty})`).join(', ');
+    next.sales.push({id,stockIndex:items.length===1?items[0].stockIndex:null,items,custName,custPhone,custAddress,itemName,qty,unitPrice:total/qty,total,totalCogs,paymentType:method,deliveryType,deposit,remaining,date:saleDate,cogs:totalCogs/qty,fulfillment,...(deliveryDate?{deliveryDate}:{}),payments:received>0?[{date:saleDate,amount:received,paymentType:method}]:[]});
+    if(fulfillment==='delivery'){
+      if(next.preorders.some(p=>p.saleId!==undefined&&String(p.saleId)===String(id)))throw Error('duplicate-linked-delivery');
+      const deliveryId=nextRecordId(next,id+1);
+      if(!Number.isSafeInteger(deliveryId))throw Error('invalid-delivery-id');
+      next.preorders.push({id:deliveryId,saleId:id,custName,phone:custPhone,where:custAddress,pickupDate:deliveryDate,day:new Date(deliveryDate+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'}),note:itemName,itemDesc:itemName,deposit:received,fullPrice:total,remaining,isArrived:false,isCompleted:false,fulfillment:'delivery',deliveryType,paymentType:method});
+    }
   }else if(action==='attendance'){
     const w=next.workers.find(w=>String(w.id)===String(i.workerId)); if(!w) throw new Error('unknown-worker');
     const d=date(i.date); if(!ATTENDANCE.has(i.status)) throw new Error('invalid-attendance');
@@ -146,6 +293,6 @@ function addRecord(db, role, action, input, id) {
 }
 function staffView(db,to){date(to);const from=new Date(Date.parse(to)-365*86400000).toISOString().slice(0,10);const v=snapshot(db,'staff',{from,to});const nextYear=new Date(Date.parse(to)+365*86400000).toISOString().slice(0,10);v.deliveries.push(...snapshot(db,'staff',{from:to,to:nextYear}).deliveries.filter(p=>p.pickupDate>to));return v;}
 function nextRecordId(db, now=Date.now()){const ids=['sales','expenses','workers','preorders','purchases','suppliers'].flatMap(k=>asArray(db[k]).map(r=>Number(r.id)).filter(Number.isSafeInteger));return ids.reduce((n,id)=>Math.max(n,id+1),now);}
-const core={snapshot,addRecord,requireRole,staffView,nextRecordId,soldStock,stockFingerprint,applyStockChange,applyDirectStockChange,financial};
+const core={snapshot,addRecord,requireRole,staffView,nextRecordId,soldStock,stockFingerprint,applyStockChange,applyDirectStockChange,financial,collectSaleBalance,settleSaleDelivery};
 if (typeof module==='object' && module.exports) module.exports=core;
 else window.SanMawCore=core;

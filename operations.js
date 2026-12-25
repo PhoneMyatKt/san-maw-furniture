@@ -112,28 +112,36 @@ function renderFinance(f){
  // Keep the existing financial labels and values, so accessibility and reports retain the same source.
  const metrics=[
   ['Revenue',f.revenue,'hero','collected'],
-  ['Net profit',f.netProfit,Number(f.netProfit)<0?'loss':'profit',''],
-  ['Gross profit',f.grossProfit,Number(f.grossProfit)<0?'loss':'',''],
-  ['Booked sales',f.bookedSales,'',''],['Outstanding',f.outstanding,'',''],
-  ['COGS',f.cogs,'',''],['Expenses',f.expenses,'',''],['Purchases',f.purchases,'',''],['Net cash flow',f.netCashFlow,Number(f.netCashFlow)<0?'loss':'','']
+  ['Net profit',f.netProfit,Number(f.netProfit)<0?'loss':'profit','booked'],
+  ['Gross profit',f.grossProfit,Number(f.grossProfit)<0?'loss':'','booked'],
+  ['Booked sales',f.bookedSales,'',''],['Sale receipts',f.saleReceipts,'','collected'],['Period sales outstanding',f.outstanding,'',''],['Total outstanding',f.outstandingTotal,'',''],
+  ['COGS',f.cogs,'',''],['Expenses',f.expenses,'',''],['Purchases',f.purchases,'',''],['Net cash flow',f.netCashFlow,Number(f.netCashFlow)<0?'loss':'',''],['Cash net movement',f.cashNetChange,Number(f.cashNetChange)<0?'loss':'','']
  ];
  for(const [name,value,kind,note] of metrics){
    const box=make('div');box.className='metric-card '+kind;
    const label=make('span',name+': ');label.className='metric-label';
    const number=make('strong',fmt(value));number.className='metric-number';
-   box.append(label,number);if(note){const sub=make('small','Collected payments');sub.className='metric-note';box.append(sub);}grid.append(box);
+   box.append(label,number);if(note){const sub=make('small',note==='collected'?'Collected payments on receipt dates':'Booked sales basis (not collected cash)');sub.className='metric-note';box.append(sub);}grid.append(box);
  }
  root.append(grid);
- const title=make('h3','Payment breakdown');title.className='summary-heading';root.append(title);
+ const title=make('h3','Payment breakdown · actual receipts and outflows');title.className='summary-heading';root.append(title);
  const pg=make('div');pg.className='payment-grid';
  for(const [method,v] of Object.entries(f.breakdown||{})){
    const c=make('div');c.className='payment-card';
    const inc=make('span','+'+fmt(v.inflow));inc.className='in';const out=make('span','−'+fmt(v.outflow));out.className='out';
-   c.append(make('strong',method+':'),inc,out);pg.append(c);
+   c.append(make('strong',method+':'),inc,out,make('small','Net: '+fmt(Number(v.inflow||0)-Number(v.outflow||0))));pg.append(c);
  }
  root.append(pg);
  const notes=make('div');notes.className='finance-notes';
  notes.append(make('div','Sales with missing cost: '+f.missingCost),make('div','Stock with missing cost: '+f.stockCostMissing),make('div','POS records only; actuals must be confirmed.'));
+ if(f.legacyDeliveryReceipts)notes.append(make('div','Legacy delivery receipts (cash only, excluded from booked profit): '+fmt(f.legacyDeliveryReceipts)));
+ if(f.uncertainPaymentDates)notes.append(make('div','Warning: '+f.uncertainPaymentDates+' legacy sale(s) have uncertain payment dates.'));
+ if(f.legacyDeliveryCount)notes.append(make('div','Legacy unlinked delivery records: '+f.legacyDeliveryCount+'. Review before interpreting cash flow.'));
+ if(f.legacyDeliveryOutstanding)notes.append(make('div','Legacy delivery outstanding: '+fmt(f.legacyDeliveryOutstanding)));
+ if(f.receiptIssues)notes.append(make('div','Warning: '+f.receiptIssues+' sale receipt issue(s); reconcile before relying on cash totals.'));
+ if(f.costMismatch)notes.append(make('div','Warning: '+f.costMismatch+' sale cost mismatch(es); verify booked profit.'));if(f.profitProvisional)notes.append(make('div','Warning: profit is provisional until missing or inconsistent costs are resolved.'));
+ if(f.deliveryLinkIssues)notes.append(make('div','Warning: '+f.deliveryLinkIssues+' delivery link issue(s); review before settlement.'));
+ notes.append(make('div','Sales list uses sale dates; collected receipts and payment breakdown use actual receipt dates.'));
  root.append(notes);
 }
 function renderPendingNewStock(key,cat){
@@ -162,16 +170,59 @@ function renderStocks(){
  }
  root.append(t);
 }
+// Inline settlement controls require explicit actual receipt date/method, never infer either from schedule.
+let deliverySettlementBusy=false;
+function settlementControl(operation,row){
+ const root=make('div');root.className='stock-actions';
+ const amount=Number(row.remaining||0),saleId=operation==='collect'?row.id:row.saleId;
+ const open=make('button',operation==='collect'?'Collect balance / Full Paid':amount>0?'Collect COD & complete':'Complete delivery');open.type='button';open.className='secondary';root.append(open);
+ const form=make('div');form.hidden=true;form.className='request-comparison';
+ const dateLabel=field('settlementDate',amount>0?'Actual receipt date':'Actual completion date',{type:'date',value:today()});
+ const dateInput=dateLabel.querySelector('input');dateInput.max=today();form.append(dateLabel);
+ const payLabel=field('settlementMethod','Actual payment method',{options:pay});payLabel.hidden=amount===0;form.append(payLabel);
+ const method=payLabel.querySelector('select');
+ const info=make('small',amount>0?'Collect exactly '+fmt(amount):'Already paid: no additional revenue.');form.append(info);
+ const save=make('button',amount>0?'Confirm '+fmt(amount):'Confirm completion');save.type='button';
+ const cancel=make('button','Cancel');cancel.type='button';cancel.className='secondary';form.append(save,cancel);root.append(form);
+ open.onclick=()=>{open.hidden=true;form.hidden=false;};cancel.onclick=()=>{form.hidden=true;open.hidden=false;};
+ save.onclick=async()=>{
+  if(!dateInput.value||dateInput.value>today()){status('Enter the actual date (not a future date).');return;}
+  await settleDeliveryAction(operation,{saleId,date:dateInput.value,paymentType:amount>0?method.value:'Cash',amount},save);
+ };
+ return root;
+}
+async function settleDeliveryAction(operation,input,button){
+ if(!isManager()||deliverySettlementBusy||!await requireSession())return;
+ const {saleId,date,paymentType,amount}=input;
+ if(!confirm(operation==='collect'?'Record actual collected balance '+fmt(amount)+' on '+date+' via '+paymentType+'?':amount>0?'Collect exact COD balance '+fmt(amount)+' via '+paymentType+' and complete the delivery on '+date+'?':'Mark this already-paid delivery complete on '+date+'? No new receipt.'))return;
+ deliverySettlementBusy=true;button.disabled=true;
+ const e=epoch,uid=auth.currentUser.uid,requestId=uid+'_'+crypto.randomUUID(),receipt=store.doc('sanmaw_manager_receipts/'+requestId);
+ try{
+  await store.runTransaction(async tx=>{
+    const prior=await tx.get(receipt);if(prior.exists){if(prior.data().action!=='sale_delivery_settlement'||prior.data().recordId!==saleId)throw Error('Request ID mismatch.');return;}
+    const raw=requireLedger(await tx.get(main()));
+    const saleIndex=raw.sales.findIndex(s=>s.id===saleId),deliveryIndex=(raw.preorders||[]).findIndex(p=>p.saleId===saleId);
+    if(saleIndex<0)throw Error('Sale no longer exists. Refresh first.');
+    if(operation==='complete'&&deliveryIndex<0)throw Error('Linked delivery no longer exists. Refresh first.');
+    if(Number(raw.sales[saleIndex].remaining||0)!==amount)throw Error('Outstanding balance changed. Refresh and verify before proceeding.');
+    const next=operation==='collect'?SanMawCore.collectSaleBalance(raw,'gm',saleId,{date,paymentType}):SanMawCore.settleSaleDelivery(raw,'gm',saleId,{date,paymentType});
+    next.lastGmDeliveryAction={requestId,saleIndex,deliveryIndex,saleId,date,paymentType,amount,operation};
+    tx.set(main(),next);publish(tx,next);tx.set(receipt,{actorUid:uid,action:'sale_delivery_settlement',recordId:saleId,createdAt:serverTime()});
+  });
+  if(e===epoch){await refresh();showFields();status(operation==='collect'?'Balance collected. Sale is paid; delivery status is unchanged.':amount>0?'COD received and delivery completed.':'Delivery completed. No additional receipt.');}
+ }catch(err){if(e===epoch){status('Settlement not confirmed: '+String(err.message||'Unknown error')+'. Refresh and verify before retrying.');}}
+ finally{deliverySettlementBusy=false;button.disabled=false;}
+}
 function render(){if(!data)return;const gm=isManager();$('finance').hidden=!gm;if(gm)renderFinance(data.finance);else $('financialSummary').replaceChildren();
  $('stockTotal').textContent=String(data.stocks.length);$('unitTotal').textContent=String(data.stocks.reduce((n,r)=>n+Number(r.qty||0),0));$('salesTotal').textContent=String(data.sales.length);$('deliveryTotal').textContent=String(data.deliveries.filter(x=>!x.isCompleted).length);
  $('gmShortcuts').hidden=!gm;$('bottomOverview').hidden=!gm;
  renderStocks();
- table('sales',[['Date','date'],['Item','itemName'],['Qty','qty'],['Total','total',fmt],['Payment','paymentType'],...(gm?[['COGS','totalCogs',fmt]]:[])],data.sales);
+ table('sales',[['Date','date'],['Item','itemName'],['Qty','qty'],['Total','total',fmt],['Initial method','paymentType'],['Receipts','payments',v=>Array.isArray(v)&&v.length?v.map(p=>p.date+' · '+p.paymentType+' · '+fmt(p.amount)).join('; '):'—'],['Payment status','remaining',v=>Number(v||0)>0?'Balance due: '+fmt(v):'Paid'],['Fulfillment','fulfillment',(v,r)=>v==='delivery'?'Delivery':v==='pickup'?'Self pickup':r.deliveryType||'Legacy'],['Delivery date','deliveryDate'],...(gm?[['COGS','totalCogs',fmt],['Action','id',(v,r)=>Number(r.remaining||0)>0?settlementControl('collect',r):'—']]:[])],data.sales);
  table('purchases',[['Date','date'],['Item','title'],['Supplier','supplier'],['Amount','amount',fmt],['Payment','paymentType']],data.purchases||[]);
  const sr=$('suppliers');sr.replaceChildren();if(!(data.suppliers||[]).length)empty(sr,'Supplier စာရင်း မရှိသေးပါ။');else for(const sup of data.suppliers){const box=make('section');box.className='section-heading';const details=make('div');details.append(make('strong',sup.name),make('p',sup.phone));box.append(details);if(/^[+0-9 ()-]+$/.test(sup.phone)){const a=make('a','ခေါ်ဆိုမည်');a.href='tel:'+sup.phone.replace(/[^+0-9]/g,'');box.append(a);}sr.append(box);}
  table('expenses',[['Date','date'],['Title','title'],['Category','category'],['Amount','amount',fmt]],data.expenses);
  table('workers',[['Worker','name'],['Role','role'],['Attendance','attendance',v=>Object.entries(v||{}).map(([d,s])=>d+': '+s).join(', ')||'Not recorded']],data.workers);
- table('deliveries',[['Date','pickupDate'],['Customer','custName'],['Where','where'],['Phone','phone'],['Day','day'],['Note','note'],['Arrived','isArrived',v=>v?'Yes':'No'],['Complete','isCompleted',v=>v?'Yes':'No']],data.deliveries);
+ table('deliveries',[['Delivery date','pickupDate'],['Customer','custName'],['Address','where'],['Phone','phone'],['Day','day'],['Note','note'],['Payment','remaining',(v,r)=>r.saleId!=null?(Number(v||0)>0?'COD due: '+fmt(v):'Paid'):'Manual / legacy'],['Status','isCompleted',(v,r)=>v?'Completed':r.isArrived?'Arrived':'Pending'],...(gm?[['Action','saleId',(v,r)=>v!=null&&!r.isCompleted?settlementControl('complete',r):'—']]:[])],data.deliveries);
 }
 async function refresh(){
  if(!await requireSession())return;
@@ -334,8 +385,33 @@ function showFields(){const a=$('action').value,root=$('fields');root.replaceChi
  $('save').textContent=a==='stock_delete'?(isManager()?'Delete product permanently':'Request deletion'):a==='stock_edit'?(isManager()?'Save changes':'Submit edit request'):'Record အတည်ပြုသိမ်းရန်';
  $('save').classList.toggle('danger',a==='stock_delete');
  $('actionPicker').hidden=stockChange(a);
- if(a==='stock_delete'){if(!stockTarget)return;const warn=make('div');warn.className='delete-warning';warn.append(make('strong',stockTarget.name+' · '+stockTarget.sku),make('p','Qty: '+stockTarget.qty+' · '+fmt(stockTarget.salePrice)),make('p',isManager()?'Only unsold stock can be deleted. Stock is removed permanently; the audit record remains.':'Pending request only. Confirmed stock stays unchanged until approved.'));root.append(warn);return;}if(a==='stock'||a==='stock_edit'){const st=a==='stock_edit'?stockTarget:null;if(a==='stock_edit'&&!st)return;append('sku','SKU',{value:st?.sku||''});append('name','ပစ္စည်းအမည်',{value:st?.name||''});append('category','Category',{options:['ကျွန်း','Sofa','Blockboard','Particle board','General']});append('qty','Qty',{type:'number',value:st?.qty??''});append('salePrice','Sale price (Ks)',{type:'number',value:st?.salePrice??''});if(st)root.querySelector('[name=category]').value=st.category;if(isManager())append('cogs','COGS (Ks)',{type:'number',value:st?Number(st.cogs||0):''});const label=make('label','Product photo (optional)'),photo=make('input');photo.type='file';photo.accept='image/*';photo.name='photo';label.append(photo);root.append(label);root.append(make('p','One compressed stock photo, stored separately from financial records.'));if(st?.photoId){root.append(SanMawPhotos.thumbnail(store,st.photoId,{className:'thumb',label:st.name}));const l=make('label','ဓာတ်ပုံဖယ်ရန်'),x=make('input');x.type='checkbox';x.name='removePhoto';l.append(x);root.append(l);}}else if(a==='sale'){append('date','Date',d());append('sku','Stock SKU',{options:data.stocks.map(s=>({value:s.sku,label:`${s.sku} · ${s.name} (${s.qty})`}))});append('qty','Qty',n());append('unitPrice','Unit price (Ks)',n());const sk=root.querySelector('[name=sku]'),price=root.querySelector('[name=unitPrice]');const fillPrice=()=>{price.value=data.stocks.find(x=>x.sku===sk.value)?.salePrice??'';};sk.addEventListener('change',fillPrice);fillPrice();append('paymentType','Payment',{options:pay});append('deliveryType','Delivery',{options:['Full Paid','Deposit + COD','Door to Door']});append('deposit','Deposit',{type:'number',value:'0'});append('custName','Customer',{optional:true});append('custPhone','Phone',{optional:true});append('custAddress','Address',{optional:true});}else if(a==='purchase'){append('date','Date',d());append('title','ကုန်ပစ္စည်းအမည်');append('supplier','Supplier',{optional:true});append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='supplier'){append('name','Supplier name');append('phone','Phone');}else if(a==='expense'){append('date','Date',d());append('title','Title');append('category','Category');append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='attendance'){append('date','Date',d());append('workerId','Worker',{options:data.workers.map(w=>({value:String(w.id),label:w.name}))});append('status','Status',{options:[{value:'present',label:'တက်ရောက် (Present)'},{value:'absent',label:'ပျက်ကွက် (Absent)'},{value:'leave',label:'နေ့ဝက် (Half day)'}]});}else{append('pickupDate','Pickup date',d());append('custName','Customer');append('phone','Phone',{optional:true});append('where','Where');append('day','Delivery day / time (optional)',{optional:true});append('note','Note',{optional:true});}}
-async function submitRecord(e){if(!role||!data||!await requireSession())return;const action=$('action').value,input=Object.fromEntries(new FormData(e.target));const photo=input.photo;delete input.photo;if(action==='delivery'&&!Object.hasOwn(input,'day'))input.day='';if((action==='stock'||action==='stock_edit')&&photo?.size){$('save').disabled=true;$('recordStatus').textContent='Compressing photo…';try{input.jpeg=await SanMawPhotos.compress(photo);}catch(err){$('recordStatus').textContent=err.message;return;}finally{$('save').disabled=false;}}if(stockChange(action)){
+ if(a==='stock_delete'){if(!stockTarget)return;const warn=make('div');warn.className='delete-warning';warn.append(make('strong',stockTarget.name+' · '+stockTarget.sku),make('p','Qty: '+stockTarget.qty+' · '+fmt(stockTarget.salePrice)),make('p',isManager()?'Only unsold stock can be deleted. Stock is removed permanently; the audit record remains.':'Pending request only. Confirmed stock stays unchanged until approved.'));root.append(warn);return;}if(a==='stock'||a==='stock_edit'){const st=a==='stock_edit'?stockTarget:null;if(a==='stock_edit'&&!st)return;append('sku','SKU',{value:st?.sku||''});append('name','ပစ္စည်းအမည်',{value:st?.name||''});append('category','Category',{options:['ကျွန်း','Sofa','Blockboard','Particle board','General']});append('qty','Qty',{type:'number',value:st?.qty??''});append('salePrice','Sale price (Ks)',{type:'number',value:st?.salePrice??''});if(st)root.querySelector('[name=category]').value=st.category;if(isManager())append('cogs','COGS (Ks)',{type:'number',value:st?Number(st.cogs||0):''});const label=make('label','Product photo (optional)'),photo=make('input');photo.type='file';photo.accept='image/*';photo.name='photo';label.append(photo);root.append(label);root.append(make('p','One compressed stock photo, stored separately from financial records.'));if(st?.photoId){root.append(SanMawPhotos.thumbnail(store,st.photoId,{className:'thumb',label:st.name}));const l=make('label','ဓာတ်ပုံဖယ်ရန်'),x=make('input');x.type='checkbox';x.name='removePhoto';l.append(x);root.append(l);}}else if(a==='sale'){append('date','Sale date',d());append('sku','Stock SKU',{options:data.stocks.map(s=>({value:s.sku,label:`${s.sku} · ${s.name} (${s.qty})`}))});append('qty','Qty',n());append('unitPrice','Unit price (Ks)',n());const sk=root.querySelector('[name=sku]'),price=root.querySelector('[name=unitPrice]');const fillPrice=()=>{price.value=data.stocks.find(x=>x.sku===sk.value)?.salePrice??'';};sk.addEventListener('change',fillPrice);fillPrice();
+ append('fulfillment','Fulfillment',{options:[{value:'pickup',label:'Self pickup / ဆိုင်ယူ'},{value:'delivery',label:'Delivery / ပို့ဆောင်ရန်'}]});
+ append('deliveryType','Payment status',{options:['Full Paid','Deposit + COD']});append('paymentType','Payment method (initial receipt)',{options:pay});
+ append('deposit','Initial deposit (Ks)',{type:'number',value:'0'});
+ append('custName','Customer',{optional:true});append('custPhone','Phone',{optional:true});append('custAddress','Delivery address',{optional:true});append('deliveryDate','Scheduled delivery date',d());
+ const fulfillment=root.querySelector('[name=fulfillment]'),payment=root.querySelector('[name=deliveryType]'),deposit=root.querySelector('[name=deposit]'),saleDate=root.querySelector('[name=date]'),deliveryDate=root.querySelector('[name=deliveryDate]'),name=root.querySelector('[name=custName]'),phone=root.querySelector('[name=custPhone]'),address=root.querySelector('[name=custAddress]');
+ const detail=make('p');detail.className='metric-note';detail.setAttribute('aria-live','polite');root.append(detail);
+ const toggle=()=>{const delivery=fulfillment.value==='delivery';if(!delivery)payment.value='Full Paid';payment.querySelector('option[value="Deposit + COD"]').disabled=!delivery;const cod=delivery&&payment.value==='Deposit + COD';deposit.closest('label').hidden=!cod;deposit.disabled=!cod;deposit.required=cod;if(!cod)deposit.value='0';
+  for(const input of [name,phone])input.required=delivery;
+  for(const input of [address,deliveryDate]){input.required=delivery;input.disabled=!delivery;input.closest('label').hidden=!delivery;}
+  deliveryDate.min=saleDate.value;if(deliveryDate.value<saleDate.value)deliveryDate.value=saleDate.value;
+  const total=Number(root.querySelector('[name=qty]').value||0)*Number(price.value||0),initial=cod?Number(deposit.value||0):total;
+  deposit.max=String(total);
+  detail.textContent='Sale total: '+fmt(total)+' · Received now: '+fmt(initial)+' · Balance due: '+fmt(Math.max(0,total-initial))+(delivery?' · Linked delivery will be created for '+deliveryDate.value+'.':' · No delivery-list entry.');
+ };
+ for(const x of [fulfillment,payment,deposit,saleDate,deliveryDate,price,root.querySelector('[name=qty]'),sk]){x.addEventListener('change',toggle);x.addEventListener('input',toggle);}toggle();
+ }else if(a==='purchase'){append('date','Date',d());append('title','ကုန်ပစ္စည်းအမည်');append('supplier','Supplier',{optional:true});append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='supplier'){append('name','Supplier name');append('phone','Phone');}else if(a==='expense'){append('date','Date',d());append('title','Title');append('category','Category');append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='attendance'){append('date','Date',d());append('workerId','Worker',{options:data.workers.map(w=>({value:String(w.id),label:w.name}))});append('status','Status',{options:[{value:'present',label:'တက်ရောက် (Present)'},{value:'absent',label:'ပျက်ကွက် (Absent)'},{value:'leave',label:'နေ့ဝက် (Half day)'}]});}else{append('pickupDate','Pickup date',d());append('custName','Customer');append('phone','Phone',{optional:true});append('where','Where');append('day','Delivery day / time (optional)',{optional:true});append('note','Note',{optional:true});}}
+async function submitRecord(e){if(!role||!data||!await requireSession())return;const action=$('action').value,input=Object.fromEntries(new FormData(e.target));const photo=input.photo;delete input.photo;if(action==='delivery'&&!Object.hasOwn(input,'day'))input.day='';if(action==='sale'){
+ const total=Number(input.qty)*Number(input.unitPrice);
+ if(!Number.isSafeInteger(Number(input.qty))||Number(input.qty)<=0||!Number.isFinite(total)||total<=0){$('recordStatus').textContent='Enter a valid whole quantity and positive price.';return;}
+ if(input.fulfillment==='delivery'){
+  if(!String(input.custName||'').trim()||!String(input.custPhone||'').trim()||!String(input.custAddress||'').trim()||!input.deliveryDate||input.deliveryDate<input.date){$('recordStatus').textContent='Enter customer name, phone, address and delivery date on or after the sale date.';return;}
+  if(input.deliveryType==='Deposit + COD'){const amount=Number(input.deposit);if(!Number.isFinite(amount)||amount<0||amount>=total){$('recordStatus').textContent='Deposit must be at least 0 and less than total; use Full Paid for full payment.';return;}}
+  else input.deposit=0;
+ }else{input.fulfillment='pickup';input.deliveryType='Full Paid';input.deposit=0;delete input.deliveryDate;input.custAddress='';}
+}
+if((action==='stock'||action==='stock_edit')&&photo?.size){$('save').disabled=true;$('recordStatus').textContent='Compressing photo…';try{input.jpeg=await SanMawPhotos.compress(photo);}catch(err){$('recordStatus').textContent=err.message;return;}finally{$('save').disabled=false;}}if(stockChange(action)){
  if(!stockTarget){$('recordStatus').textContent='Select a stock item first.';return;}
  if(action==='stock_delete'&&stockTarget.hasSales!==false){$('recordStatus').textContent='Sold stock cannot be deleted.';return;}
  input.targetSku=stockTarget.sku;input.before=SanMawCore.stockFingerprint(stockTarget);if(isManager())input.beforeCogs=Number(stockTarget.cogs||0);if(action==='stock_edit'){input.removePhoto=!!input.removePhoto;if(input.jpeg)input.removePhoto=false;}
@@ -368,7 +444,7 @@ try{
   const ref=(stockChange(action)?stockApprovals():entries()).doc(uid+'_'+requestId);await store.runTransaction(async tx=>{const existing=await tx.get(ref);if(existing.exists){if(existing.data().action!==action)throw Error('Request ID mismatch.');return;}tx.set(ref,{actorUid:uid,action,payload:input,status:'pending',submittedAt:serverTime()});});
   $('recordStatus').textContent=stockChange(action)?'Submitted. GM / Admin approval တောင်းဆိုပြီးပါပြီ။ Original Stock မပြောင်းသေးပါ။':'Submitted. Awaiting manager review; not yet included in profit or confirmed stock.';
  }
- pending=null;await refresh();if(!isManager()){if(stockChange(action)||action==='stock'){stockTarget=null;$('action').value='stock';pane('stock');}else pane('queue');$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;}else if(stockChange(action)){$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;stockTarget=null;$('action').value='stock';pane('stock');}showFields();
+ pending=null;await refresh();if(!isManager()){if(stockChange(action)||action==='stock'){stockTarget=null;$('action').value='stock';pane('stock');}else pane('queue');$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;}else if(action==='sale'&&input.fulfillment==='delivery'){$('staffOutcome').textContent='Sale saved. Linked delivery scheduled for '+input.deliveryDate+'. Select that date in Delivery List to view it.';$('staffOutcome').hidden=false;}else if(stockChange(action)){$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;stockTarget=null;$('action').value='stock';pane('stock');}showFields();
 }catch(err){
  const msg=String(err.message||'error'),code=String(err.code||'');
  const definite=['permission-denied','invalid-argument','already-exists','failed-precondition','not-found'].includes(code)||/PERMISSION_DENIED|permission-denied|INVALID_ARGUMENT|^invalid-|^duplicate-|^unknown-|^insufficient-stock$|^existing-attendance-requires-owner-review$|^stock-has-sales$|^stock-changed-reopen-request$|^stock-cost-changed-reopen$/.test(msg);
@@ -376,6 +452,7 @@ try{
  else $('recordStatus').textContent='Not confirmed: '+msg+'. If network failed, retry the same record.';
 }finally{$('save').disabled=false;}}
 $('entry').addEventListener('submit',async e=>{e.preventDefault();if(submitting)return;submitting=true;$('save').disabled=true;try{await submitRecord(e);}finally{submitting=false;$('save').disabled=false;}});
+$('showUpcomingDeliveries').onclick=async()=>{const from=today(),to=new Date(Date.parse(from)+30*86400000).toISOString().slice(0,10);$('range').elements.from.value=from;$('range').elements.to.value=to;await refresh();showFields();};
 $('stockRefreshStatus').onclick=async()=>{if(isManager()||!role)return;const btn=$('stockRefreshStatus');btn.disabled=true;try{await refresh();}finally{btn.disabled=false;}};
 $('stockMode').addEventListener('change',renderStocks);$('stockFilter').addEventListener('change',renderStocks);$('stockSearch').addEventListener('input',renderStocks);
 $('range').addEventListener('submit',async e=>{e.preventDefault();await refresh();showFields();});$('action').addEventListener('change',showFields);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await auth.signInWithEmailAndPassword(f.get('email'),f.get('password'));e.target.reset();}catch{status('Login failed. Check credentials.');}});$('signOut').addEventListener('click',()=>auth.signOut());
