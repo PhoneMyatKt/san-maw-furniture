@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.24)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.25)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -76,6 +76,18 @@
             -webkit-text-fill-color: #f1f5f9 !important;
         }
 
+        /* 3-inch / 80 mm thermal receipt: 72 mm printable content, readable type. */
+        #voucherReceiptBody{box-sizing:border-box;width:72mm;max-width:100%;margin:0 auto;padding:2mm 1.5mm;font-family:'Inter','Noto Sans Myanmar',sans-serif;font-size:14px;line-height:1.5;color:#111!important;background:#fff!important;font-variant-numeric:tabular-nums}
+        #voucherReceiptBody h4{font-size:19px;line-height:1.45;letter-spacing:0}
+        #voucherReceiptBody p,#voucherReceiptBody [class*="text-[10px]"]{font-size:12px;line-height:1.5;color:#333!important}
+        #voucherReceiptBody [class*="text-[11px]"]{font-size:14px}
+        #voucherReceiptBody .flex.justify-between{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:5px}
+        #voucherReceiptBody .flex.justify-between>*{min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere}
+        #voucherReceiptBody .flex.justify-between>:last-child{text-align:right}
+        #voucherReceiptBody .font-extrabold{font-size:16px;line-height:1.5}
+        #voucherReceiptBody .font-mono{font-family:inherit;font-variant-numeric:tabular-nums}
+        #voucherReceiptBody .text-slate-400,#voucherReceiptBody .text-slate-500{color:#333!important}
+        @page { margin:4mm; }
         @media print {
             body * {
                 visibility: hidden !important;
@@ -105,6 +117,10 @@
             #voucherPreviewModal button {
                 display: none !important;
             }
+            #voucherModalCard>div:not(#voucherReceiptBody){display:none!important}
+            #voucherPreviewModal{position:absolute!important;height:auto!important;overflow:visible!important;}
+            #voucherModalCard{overflow:visible!important;}
+
         }
     </style>
 <link rel="stylesheet" href="stock-photos.css">
@@ -117,7 +133,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.24)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.25)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -1940,6 +1956,7 @@
         });
     }
 
+    let openingCashPeriodKey=null;
     function renderReportDashboard() {
         const periodFilter = document.getElementById('reportPeriodFilter')?.value || 'all';
         const dateTargetInput = document.getElementById('reportDateTarget');
@@ -1968,6 +1985,9 @@
         if(periodFilter==='daily'){from=to=d;}
         else if(periodFilter==='weekly'){let x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));from=x.toISOString().slice(0,10);x.setUTCDate(x.getUTCDate()+6);to=x.toISOString().slice(0,10);}
         else if(periodFilter==='monthly'){const [y,n]=m.split('-').map(Number);from=m+'-01';to=new Date(Date.UTC(y,n,0)).toISOString().slice(0,10);}
+        const openingKey=[periodFilter,from||'',to||''].join('|');
+        if(openingCashPeriodKey!==null&&openingCashPeriodKey!==openingKey){const openingField=document.getElementById('openingPhysicalCash');if(openingField)openingField.value='';}
+        openingCashPeriodKey=openingKey;
         const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:undefined);
         const fmt=v=>Number(v||0).toLocaleString()+' Ks';const show=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=fmt(v);};
         show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);
@@ -2710,15 +2730,40 @@
         });
     }
 
+    function voucherEscape(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+    function voucherReceiptDetails(s){
+        const numeric=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))&&Number(v)>=0;
+        const knownMethods=new Set(['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']);
+        const methodLabel=m=>knownMethods.has(m)?m:'Unknown method';
+        const fmt=v=>Number(v).toLocaleString()+' Ks';const escape=voucherEscape;
+        const actual=Array.isArray(s.payments);
+        const f=SanMawCore.financial([s],[],[],[]),total=f.bookedSales;
+        const remKnown=numeric(s.remaining)&&Number(s.remaining)<=total;
+        const remaining=remKnown?Number(s.remaining):null;
+        const consistent=!f.receiptIssues&&remKnown;
+        const verified=actual&&consistent&&!s.legacyPaymentDateAssumed&&!f.uncertainPaymentDates&&s.payments.every(r=>r&&knownMethods.has(r.paymentType));
+        const received=f.saleReceipts;
+        const state=!consistent?'Review payment record':verified?(remaining===0?'Full Paid':'Balance due'):(remaining===0?'Recorded Full Paid · legacy/unverified':'Recorded balance due · legacy/unverified');
+        const linked=(db.preorders||[]).filter(p=>p.saleId!=null&&String(p.saleId)===String(s.id));
+        const fulfillment=s.fulfillment==='pickup'?'Self Pick-up':s.fulfillment==='delivery'?(linked.length===1?(linked[0].isCompleted?'Delivery complete':'Delivery pending'):'Delivery · linked status needs review'):'Fulfillment not independently recorded';
+        const rows=actual?s.payments.filter(r=>r&&numeric(r.amount)&&Number(r.amount)>0).map((r,i)=>{
+            const isKnownDate=validSaleDay(r.date)&&(!s.legacyPaymentDateAssumed||i!==0||r.date!==s.date||(numeric(s.deposit)&&Number(s.deposit)===0));
+            const dateLabel=isKnownDate?r.date:'Date unverified';
+            return '<div class="flex justify-between gap-2"><span class="break-words">'+escape(dateLabel)+' · '+escape(methodLabel(r.paymentType))+'</span><span class="font-mono shrink-0">'+fmt(r.amount)+'</span></div>';
+        }).join(''):'';
+        const note=!actual?'Legacy record: actual receipt dates are not recorded; displayed total is the recorded balance, not a dated receipt.':s.legacyPaymentDateAssumed?'Legacy initial receipt date unverified. Later recorded receipts shown separately.':'';
+        return {total,html:'<div class="flex justify-between gap-2"><span>Payment status:</span><strong class="text-right">'+escape(state)+'</strong></div><div class="flex justify-between gap-2"><span>Fulfillment:</span><strong class="text-right">'+escape(fulfillment)+'</strong></div>'+(s.deliveryDate?'<div class="flex justify-between"><span>Planned delivery:</span><span>'+escape(s.deliveryDate)+'</span></div>':'')+(actual?'<div class="font-bold mt-2">Actual recorded receipts</div>'+(rows||'<div>No recorded payment.</div>'):'<div class="flex justify-between gap-2"><span>Recorded payment method:</span><span>'+escape(methodLabel(s.paymentType))+'</span></div>')+(note?'<p class="text-[10px] text-slate-500 break-words">'+escape(note)+'</p>':'')+(!consistent?'<p class="text-[10px] text-rose-600 font-bold">Payment records inconsistent or incomplete. Verify before relying on this balance.</p>':'')+'<div class="flex justify-between font-bold"><span>'+(actual?'Recorded receipts total':'Recorded amount received')+':</span><span class="font-mono">'+fmt(received)+'</span></div><div class="flex justify-between"><span>Remaining'+(!consistent?' (record)':'')+':</span><strong class="font-mono">'+(remaining===null?'Unknown':fmt(remaining))+'</strong></div>'};
+    }
     function previewThermalVoucher(index) {
         let s = db.sales[index];
         if (!s) return;
         currentSaleForVoucher = s;
+        const receipt=voucherReceiptDetails(s);
 
         let items = getNormalizedSaleItems(s);
         let voucherItemsHtml = items.map(it => `
             <div class="flex justify-between gap-2">
-                <span>${it.itemName} x ${it.qty}</span>
+                <span>${voucherEscape(it.itemName)} x ${voucherEscape(it.qty)}</span>
                 <span class="font-mono shrink-0">${Number(it.qty * it.unitPrice).toLocaleString()} Ks</span>
             </div>
         `).join('');
@@ -2730,23 +2775,20 @@
                 <p class="text-[10px] text-slate-500 font-mono">ဖုန်း: 09-798446201</p>
             </div>
             <div class="space-y-1 py-2 text-[11px] border-b border-dashed border-slate-300">
-                <div class="flex justify-between"><span>ရက်စွဲ:</span> <span class="font-mono">${s.date || '-'}</span></div>
-                <div class="flex justify-between"><span>ဝယ်သူ:</span> <span class="font-bold">${s.custName || 'Guest'}</span></div>
-                <div class="flex justify-between"><span>ဖုန်း:</span> <span class="font-mono">${s.custPhone || '-'}</span></div>
-                <div class="flex justify-between"><span>လိပ်စာ:</span> <span class="truncate max-w-[180px]">${s.custAddress || '-'}</span></div>
+                <div class="flex justify-between"><span>ရက်စွဲ:</span> <span class="font-mono">${voucherEscape(s.date || '-')}</span></div>
+                <div class="flex justify-between"><span>ဝယ်သူ:</span> <span class="font-bold">${voucherEscape(s.custName || 'Guest')}</span></div>
+                <div class="flex justify-between"><span>ဖုန်း:</span> <span class="font-mono">${voucherEscape(s.custPhone || '-')}</span></div>
+                <div class="flex justify-between"><span>လိပ်စာ:</span> <span class="break-words max-w-[180px]">${voucherEscape(s.custAddress || '-')}</span></div>
             </div>
             <div class="py-2 space-y-1.5 text-[11px] border-b border-dashed border-slate-300">
                 <div class="flex justify-between font-bold"><span>Item</span> <span>Total</span></div>
                 ${voucherItemsHtml}
             </div>
             <div class="py-2 space-y-1 text-[11px]">
-                <div class="flex justify-between"><span>Payment:</span> <span class="font-bold">${s.paymentType || 'Cash'}</span></div>
-                <div class="flex justify-between"><span>Service:</span> <span class="font-bold">${s.deliveryType || 'Full Paid'}</span></div>
-                ${s.deposit > 0 ? `<div class="flex justify-between"><span>ပေးငွေ (Deposit):</span> <span class="font-mono">${Number(s.deposit).toLocaleString()} Ks</span></div>` : ''}
-                ${s.remaining > 0 ? `<div class="flex justify-between text-rose-600 font-bold"><span>ကျန်ငွေ (Remaining):</span> <span class="font-mono">${Number(s.remaining).toLocaleString()} Ks</span></div>` : ''}
+                ${receipt.html}
                 <div class="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-300">
                     <span>စုစုပေါင်း (Total):</span>
-                    <span class="font-mono">${Number(s.total).toLocaleString()} Ks</span>
+                    <span class="font-mono">${Number(receipt.total).toLocaleString()} Ks</span>
                 </div>
             </div>
             <div class="text-center pt-3 text-[10px] text-slate-400 font-sans">
@@ -2762,17 +2804,14 @@
         const receiptCard = document.getElementById('voucherReceiptBody');
         if (!receiptCard || !currentSaleForVoucher) return;
 
-        html2canvas(receiptCard, { scale: 2 }).then(canvas => {
+        html2canvas(receiptCard,{scale:3,backgroundColor:'#ffffff',onclone:clonedDoc=>{const r=clonedDoc.getElementById('voucherReceiptBody');if(r){r.style.setProperty('width','72mm','important');r.style.setProperty('max-width','none','important');r.style.setProperty('height','auto','important');r.style.setProperty('margin','0','important');}}}).then(canvas => {
             const imgData = canvas.toDataURL('image/png');
             const { jsPDF } = window.jspdf;
-            const pdf = new jsPDF({
-                orientation: 'portrait',
-                unit: 'mm',
-                format: [80, 150]
-            });
-
             const imgWidth = 72;
+            if(!canvas.width||!canvas.height){showToast('Receipt capture failed.','error');return;}
             const imgHeight = (canvas.height * imgWidth) / canvas.width;
+            const pageHeight = Math.max(150,Math.ceil(imgHeight+8));
+            const pdf = new jsPDF({orientation:'portrait',unit:'mm',format:[80,pageHeight],compress:true});
             pdf.addImage(imgData, 'PNG', 4, 4, imgWidth, imgHeight);
 
             let filename = `Voucher_${currentSaleForVoucher.custName || 'Guest'}_${Date.now()}.pdf`;

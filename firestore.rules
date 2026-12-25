@@ -26,16 +26,52 @@ service cloud.firestore {
         (p.get('fulfillment','') == 'pickup' && p.deliveryType == 'Full Paid' && !('deliveryDate' in p)) ||
         (p.get('fulfillment','') == 'delivery' && day(p.deliveryDate) && p.deliveryDate >= p.date && nonempty(p.custName,250) && nonempty(p.custAddress,250));
     }
+    // Staff multi-item proposals are limited to the same public product fields
+    // as single-item proposals. Canonical ledger still requires manager approval.
+    function validSaleLine(line) {
+      // A proposal may carry only these product fields. The canonical manager
+      // transaction validates SKU, stock quantity, exact price, and full totals.
+      return line is map && line.keys().hasOnly(['sku','qty','unitPrice']) &&
+        line.keys().hasAll(['sku','qty','unitPrice']) && line.qty is int && line.qty > 0;
+    }
+    function saleLineValidAt(items,i) {
+      return i >= items.size() || validSaleLine(items[i]);
+    }
+    function validMultiSale(p) {
+      let items = p.items;
+      return items is list && items.size() >= 1 && items.size() <= 10 &&
+        p.keys().hasOnly(['items','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress','fulfillment','deliveryDate']) &&
+        saleLineValidAt(items,0) &&
+        saleLineValidAt(items,1) &&
+        saleLineValidAt(items,2) &&
+        saleLineValidAt(items,3) &&
+        saleLineValidAt(items,4) &&
+        saleLineValidAt(items,5) &&
+        saleLineValidAt(items,6) &&
+        saleLineValidAt(items,7) &&
+        saleLineValidAt(items,8) &&
+        saleLineValidAt(items,9) &&
+        multiSalePaymentValid(p);
+    }
+    function multiSalePaymentValid(p) {
+      // The exact sum/deposit and on-hand stock are checked by the canonical
+      // manager transaction with the core calculator. Proposals alone never update sales.
+      return day(p.date) && pay(p.paymentType) &&
+        p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] &&
+        nonneg(p.deposit) && (p.deliveryType != 'Full Paid' || p.deposit == 0) &&
+        str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250) &&
+        validSaleFulfillment(p) && p.get('fulfillment','') in ['pickup','delivery'] &&
+        (p.fulfillment != 'delivery' || nonempty(p.custPhone,80));
+    }
     function payloadValid(a,p) {
-      return p is map && (
+      return p is map && (a == 'sale' ? ('items' in p ? validMultiSale(p) : (p.keys().hasOnly(['sku','qty','unitPrice','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress','fulfillment','deliveryDate']) && nonempty(p.sku,80) && qty(p.qty) && positive(p.unitPrice) && day(p.date) && pay(p.paymentType) && p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] && nonneg(p.deposit) && p.deposit <= p.qty*p.unitPrice && str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250) && validSaleFulfillment(p))) : (
         (a == 'stock' && p.keys().hasOnly(['sku','name','category','qty','salePrice','jpeg']) && (!('jpeg' in p) || jpeg(p.jpeg)) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice)) ||
-        (a == 'sale' && p.keys().hasOnly(['sku','qty','unitPrice','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress','fulfillment','deliveryDate']) && nonempty(p.sku,80) && qty(p.qty) && positive(p.unitPrice) && day(p.date) && pay(p.paymentType) && p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] && nonneg(p.deposit) && p.deposit <= p.qty*p.unitPrice && str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250) && validSaleFulfillment(p)) ||
         (a == 'purchase' && p.keys().hasOnly(['title','supplier','paymentType','amount','date']) && nonempty(p.title,250) && str(p.supplier,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
         (a == 'supplier' && p.keys().hasOnly(['name','phone']) && nonempty(p.name,250) && nonempty(p.phone,80) && p.phone.matches('^[+0-9 ()-]+$')) ||
         (a == 'expense' && p.keys().hasOnly(['title','category','paymentType','amount','date']) && nonempty(p.title,250) && nonempty(p.category,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
         (a == 'attendance' && p.keys().hasOnly(['workerId','date','status']) && nonempty(p.workerId,80) && day(p.date) && p.status in ['present','absent','leave']) ||
         (a == 'delivery' && p.keys().hasOnly(['custName','phone','where','pickupDate','day','note']) && nonempty(p.custName,250) && str(p.phone,80) && nonempty(p.where,250) && day(p.pickupDate) && str(p.day,250) && str(p.note,250))
-      );
+      ));
     }
     // Role assignment through trusted Firebase Console / IAM only. No web client can change its role.
     match /sanmaw_roles/{uid} {

@@ -328,7 +328,9 @@ async function refreshQueue(){
     card.append(compare);
     if(row.action==='stock_edit')card.append(make('small',safePayload.jpeg?'New photo requested':safePayload.removePhoto?'Remove current photo':'Product photo unchanged'));
    }else{
-    const dl=make('dl');for(const [k,v] of Object.entries(safePayload)){if(k==='jpeg')continue;dl.append(make('dt',k),make('dd',typeof v==='object'&&v!==null?Object.entries(v).map(([key,val])=>key+': '+val).join(' · '):String(v)));}
+    const dl=make('dl');for(const [k,v] of Object.entries(safePayload)){if(k==='jpeg')continue;
+     if(k==='items'&&Array.isArray(v)){dl.append(make('dt','Order items'));const details=make('dd');for(const line of v)details.append(make('p',String(line.sku)+' · '+String(line.qty)+' × '+fmt(line.unitPrice)+' = '+fmt(Number(line.qty)*Number(line.unitPrice))));details.append(make('strong','Order total: '+fmt(v.reduce((sum,line)=>sum+Number(line.qty)*Number(line.unitPrice),0))));dl.append(details);}
+     else dl.append(make('dt',k),make('dd',typeof v==='object'&&v!==null?Object.entries(v).map(([key,val])=>key+': '+val).join(' · '):String(v)));}
     card.append(dl);
    }
    if(safePayload.jpeg&&SanMawPhotos.validPhoto(safePayload.jpeg)){const img=make('img');img.alt='Submitted product photo';img.src=SanMawPhotos.validSrc(safePayload.jpeg);img.style.cssText='max-width:150px;border-radius:8px;display:block;margin-top:8px';card.append(img);}
@@ -343,7 +345,7 @@ async function refreshQueue(){
    root.append(card);
  }
 }
-function staffInput(action,p,photoId){const {jpeg,...rest}=p;if(action==='sale')return {...rest,items:[{sku:p.sku,qty:p.qty,unitPrice:p.unitPrice}]};if(action==='stock'&&jpeg){if(!SanMawPhotos.validPhoto(jpeg))throw Error('Invalid product photo.');return {...rest,photoId};}return rest;}
+function staffInput(action,p,photoId){const {jpeg,...rest}=p;if(action==='sale')return {...rest,items:Array.isArray(p.items)?p.items.map(({sku,qty,unitPrice})=>({sku,qty,unitPrice})):[{sku:p.sku,qty:p.qty,unitPrice:p.unitPrice}]};if(action==='stock'&&jpeg){if(!SanMawPhotos.validPhoto(jpeg))throw Error('Invalid product photo.');return {...rest,photoId};}return rest;}
 function storePhoto(tx,action,input,id){if(action==='stock'&&input.jpeg){if(!SanMawPhotos.validPhoto(input.jpeg)||!SanMawPhotos.validId(id))throw Error('Invalid product photo.');tx.set(store.doc('sanmaw_stock_photos/'+id),{jpeg:input.jpeg,updatedAt:serverTime()});}}
 async function resolveEntry(id,accept,button){
  if(!isManager()||!confirm(accept?'Accept verified staff submission?':'Reject staff submission?'))return;
@@ -380,31 +382,95 @@ async function resolveStockRequest(id,approve,button){
 }
 $('publishView').onclick=async()=>{if(!isManager())return;try{await store.runTransaction(async tx=>{const raw=requireLedger(await tx.get(main()));publish(tx,raw);});status('Staff view published.');await refresh();}catch(err){status('Refresh staff view failed.');}};
 function field(name,label,{type='text',value='',options,optional=false}={}){const l=make('label',label), x=make(options?'select':'input');x.name=name;x.required=!optional;if(options){for(const o of options){const opt=make('option',typeof o==='object'?o.label:o);opt.value=typeof o==='object'?o.value:o;x.append(opt);}}else{x.type=type;x.value=value;if(type==='number'){x.min='0'; x.step='any';}}l.append(x);return l;}
+const MAX_SALE_LINES=10;
+function validatedSaleCart(rows,stocks){
+ if(!rows||!rows.children.length||rows.children.length>MAX_SALE_LINES)throw Error('Add 1 to '+MAX_SALE_LINES+' products to the order.');
+ const items=[],used=new Set();let total=0;
+ for(const row of rows.children){
+  const f=row.cartInputs,sku=String(f.sku.value||''),qty=Number(f.qty.value),unitPrice=Number(f.price.value);
+  const stock=stocks.find(st=>st.sku===sku),key=skuKey(sku);
+  if(!stock||!key)throw Error('Choose a valid product on every row.');
+  if(used.has(key))throw Error('Each product can appear only once. Change its quantity instead.');used.add(key);
+  if(!Number.isSafeInteger(qty)||qty<=0||qty>Number(stock.qty))throw Error('Quantity for '+stock.name+' must be a whole number from 1 to '+stock.qty+'.');
+  if(!Number.isFinite(unitPrice)||unitPrice<=0)throw Error('Enter a positive unit price for '+stock.name+'.');
+  total+=qty*unitPrice;items.push({sku,qty,unitPrice});
+ }
+ if(!Number.isFinite(total)||total<=0||total>1e12)throw Error('Order total is invalid or too large.');
+ return {items,total};
+}
+function buildSaleCart(root,onChange){
+ const cart=make('section');cart.id='saleCart';cart.className='sale-cart';
+ const top=make('div');top.className='sale-cart-heading';const heading=make('h3','Order items'),counter=make('small');counter.id='saleCartCount';
+ const add=make('button','+ Add product');add.type='button';add.className='secondary';add.id='addSaleLine';top.append(heading,counter,add);cart.append(top);
+ const rows=make('div');rows.id='saleCartRows';cart.append(rows);
+ const warning=make('p');warning.id='saleCartFeedback';warning.className='metric-note';warning.setAttribute('aria-live','polite');cart.append(warning);root.append(cart);
+ const available=data.stocks.filter(x=>Number(x.qty)>0);
+ const entries=()=>Array.from(rows.children);
+ const selected=()=>new Set(entries().map(r=>r.cartInputs.sku.value));
+ const update=()=>{
+  const used=selected();
+  for(const row of entries()){
+   const f=row.cartInputs,st=data.stocks.find(x=>x.sku===f.sku.value);
+   f.qty.max=String(st?.qty??0);
+   for(const opt of f.sku.options)opt.disabled=opt.value!==f.sku.value&&used.has(opt.value);
+   f.remove.disabled=rows.children.length===1;
+   f.subtotal.textContent='Subtotal: '+fmt(Math.max(0,Number(f.qty.value||0)*Number(f.price.value||0)));
+  }
+  counter.textContent=rows.children.length+' / '+MAX_SALE_LINES+' products';add.disabled=rows.children.length>=MAX_SALE_LINES||!available.some(st=>!used.has(st.sku));
+  let total=0;
+  try{total=validatedSaleCart(rows,data.stocks).total;warning.textContent='';}
+  catch(err){warning.textContent=err.message;total=entries().reduce((sum,r)=>sum+Math.max(0,Number(r.cartInputs.qty.value||0)*Number(r.cartInputs.price.value||0)),0);}
+  onChange(total);
+ };
+ const addRow=()=>{
+  const used=selected(),next=available.find(x=>!used.has(x.sku));
+  if(!next||rows.children.length>=MAX_SALE_LINES)return;
+  const row=make('div');row.className='sale-cart-line';
+  const skuLabel=field('cartSku','Product',{options:available.map(st=>({value:st.sku,label:st.sku+' · '+st.name+' ('+st.qty+' left)'}))}),sku=skuLabel.querySelector('select');
+  const quantityLabel=field('cartQty','Qty',{type:'number',value:'1'}),qty=quantityLabel.querySelector('input');
+  const priceLabel=field('cartPrice','Unit price (Ks)',{type:'number',value:String(next.salePrice??'')}),price=priceLabel.querySelector('input');
+  // Cart is serialized explicitly, so repeating form control names never overwrite another item's data.
+  for(const input of [sku,qty,price])input.removeAttribute('name');
+  sku.value=next.sku;qty.min='1';qty.step='1';price.min='0.000001';
+  const remove=make('button','Remove');remove.type='button';remove.className='secondary';remove.setAttribute('aria-label','Remove product');
+  const subtotal=make('small');subtotal.className='cart-line-total';row.append(skuLabel,quantityLabel,priceLabel,remove,subtotal);
+  row.cartInputs={sku,qty,price,remove,subtotal};rows.append(row);
+  sku.addEventListener('change',()=>{const st=data.stocks.find(x=>x.sku===sku.value);price.value=String(st?.salePrice??'');update();});
+  for(const x of [qty,price]){x.addEventListener('change',update);x.addEventListener('input',update);}
+  remove.onclick=()=>{if(rows.children.length<=1)return;row.remove();update();};update();
+ };
+ add.onclick=addRow;
+ if(available.length)addRow();else{add.disabled=true;counter.textContent='0 / '+MAX_SALE_LINES+' products';warning.textContent='No in-stock products available.';onChange(0);}
+ return {rows,update};
+}
 function showFields(){const a=$('action').value,root=$('fields');root.replaceChildren();if(!data)return;const append=(n,l,o)=>root.append(field(n,l,o));const d=()=>({type:'date',value:today()});const n=()=>({type:'number'});$('entryTitle').textContent=a==='stock_edit'?'Edit product / Stock ပြင်ရန်':a==='stock_delete'?'Delete product / Stock ဖျက်ရန်':'စာရင်းအသစ်သွင်းရန်';
  $('entryHint').textContent=isManager()?'Changes save directly to POS. Stock edits/deletes are audited; sold products cannot be deleted.':stockChange(a)?'Changes require GM / Admin review before updating the confirmed POS.':'New records require GM review before updating the confirmed POS.';
  $('save').textContent=a==='stock_delete'?(isManager()?'Delete product permanently':'Request deletion'):a==='stock_edit'?(isManager()?'Save changes':'Submit edit request'):'Record အတည်ပြုသိမ်းရန်';
  $('save').classList.toggle('danger',a==='stock_delete');
  $('actionPicker').hidden=stockChange(a);
- if(a==='stock_delete'){if(!stockTarget)return;const warn=make('div');warn.className='delete-warning';warn.append(make('strong',stockTarget.name+' · '+stockTarget.sku),make('p','Qty: '+stockTarget.qty+' · '+fmt(stockTarget.salePrice)),make('p',isManager()?'Only unsold stock can be deleted. Stock is removed permanently; the audit record remains.':'Pending request only. Confirmed stock stays unchanged until approved.'));root.append(warn);return;}if(a==='stock'||a==='stock_edit'){const st=a==='stock_edit'?stockTarget:null;if(a==='stock_edit'&&!st)return;append('sku','SKU',{value:st?.sku||''});append('name','ပစ္စည်းအမည်',{value:st?.name||''});append('category','Category',{options:['ကျွန်း','Sofa','Blockboard','Particle board','General']});append('qty','Qty',{type:'number',value:st?.qty??''});append('salePrice','Sale price (Ks)',{type:'number',value:st?.salePrice??''});if(st)root.querySelector('[name=category]').value=st.category;if(isManager())append('cogs','COGS (Ks)',{type:'number',value:st?Number(st.cogs||0):''});const label=make('label','Product photo (optional)'),photo=make('input');photo.type='file';photo.accept='image/*';photo.name='photo';label.append(photo);root.append(label);root.append(make('p','One compressed stock photo, stored separately from financial records.'));if(st?.photoId){root.append(SanMawPhotos.thumbnail(store,st.photoId,{className:'thumb',label:st.name}));const l=make('label','ဓာတ်ပုံဖယ်ရန်'),x=make('input');x.type='checkbox';x.name='removePhoto';l.append(x);root.append(l);}}else if(a==='sale'){append('date','Sale date',d());append('sku','Stock SKU',{options:data.stocks.map(s=>({value:s.sku,label:`${s.sku} · ${s.name} (${s.qty})`}))});append('qty','Qty',n());append('unitPrice','Unit price (Ks)',n());const sk=root.querySelector('[name=sku]'),price=root.querySelector('[name=unitPrice]');const fillPrice=()=>{price.value=data.stocks.find(x=>x.sku===sk.value)?.salePrice??'';};sk.addEventListener('change',fillPrice);fillPrice();
+ if(a==='stock_delete'){if(!stockTarget)return;const warn=make('div');warn.className='delete-warning';warn.append(make('strong',stockTarget.name+' · '+stockTarget.sku),make('p','Qty: '+stockTarget.qty+' · '+fmt(stockTarget.salePrice)),make('p',isManager()?'Only unsold stock can be deleted. Stock is removed permanently; the audit record remains.':'Pending request only. Confirmed stock stays unchanged until approved.'));root.append(warn);return;}if(a==='stock'||a==='stock_edit'){const st=a==='stock_edit'?stockTarget:null;if(a==='stock_edit'&&!st)return;append('sku','SKU',{value:st?.sku||''});append('name','ပစ္စည်းအမည်',{value:st?.name||''});append('category','Category',{options:['ကျွန်း','Sofa','Blockboard','Particle board','General']});append('qty','Qty',{type:'number',value:st?.qty??''});append('salePrice','Sale price (Ks)',{type:'number',value:st?.salePrice??''});if(st)root.querySelector('[name=category]').value=st.category;if(isManager())append('cogs','COGS (Ks)',{type:'number',value:st?Number(st.cogs||0):''});const label=make('label','Product photo (optional)'),photo=make('input');photo.type='file';photo.accept='image/*';photo.name='photo';label.append(photo);root.append(label);root.append(make('p','One compressed stock photo, stored separately from financial records.'));if(st?.photoId){root.append(SanMawPhotos.thumbnail(store,st.photoId,{className:'thumb',label:st.name}));const l=make('label','ဓာတ်ပုံဖယ်ရန်'),x=make('input');x.type='checkbox';x.name='removePhoto';l.append(x);root.append(l);}}else if(a==='sale'){append('date','Sale date',d());let cartTotal=0;let toggle=()=>{};
+ const cart=buildSaleCart(root,total=>{cartTotal=total;toggle();});
  append('fulfillment','Fulfillment',{options:[{value:'pickup',label:'Self pickup / ဆိုင်ယူ'},{value:'delivery',label:'Delivery / ပို့ဆောင်ရန်'}]});
  append('deliveryType','Payment status',{options:['Full Paid','Deposit + COD']});append('paymentType','Payment method (initial receipt)',{options:pay});
  append('deposit','Initial deposit (Ks)',{type:'number',value:'0'});
  append('custName','Customer',{optional:true});append('custPhone','Phone',{optional:true});append('custAddress','Delivery address',{optional:true});append('deliveryDate','Scheduled delivery date',d());
  const fulfillment=root.querySelector('[name=fulfillment]'),payment=root.querySelector('[name=deliveryType]'),deposit=root.querySelector('[name=deposit]'),saleDate=root.querySelector('[name=date]'),deliveryDate=root.querySelector('[name=deliveryDate]'),name=root.querySelector('[name=custName]'),phone=root.querySelector('[name=custPhone]'),address=root.querySelector('[name=custAddress]');
- const detail=make('p');detail.className='metric-note';detail.setAttribute('aria-live','polite');root.append(detail);
- const toggle=()=>{const delivery=fulfillment.value==='delivery';if(!delivery)payment.value='Full Paid';payment.querySelector('option[value="Deposit + COD"]').disabled=!delivery;const cod=delivery&&payment.value==='Deposit + COD';deposit.closest('label').hidden=!cod;deposit.disabled=!cod;deposit.required=cod;if(!cod)deposit.value='0';
+ const detail=make('p');detail.className='metric-note';detail.id='saleOrderTotals';detail.setAttribute('aria-live','polite');root.append(detail);
+ toggle=()=>{const delivery=fulfillment.value==='delivery';if(!delivery)payment.value='Full Paid';payment.querySelector('option[value="Deposit + COD"]').disabled=!delivery;const cod=delivery&&payment.value==='Deposit + COD';deposit.closest('label').hidden=!cod;deposit.disabled=!cod;deposit.required=cod;if(!cod)deposit.value='0';
   for(const input of [name,phone])input.required=delivery;
   for(const input of [address,deliveryDate]){input.required=delivery;input.disabled=!delivery;input.closest('label').hidden=!delivery;}
   deliveryDate.min=saleDate.value;if(deliveryDate.value<saleDate.value)deliveryDate.value=saleDate.value;
-  const total=Number(root.querySelector('[name=qty]').value||0)*Number(price.value||0),initial=cod?Number(deposit.value||0):total;
+  const total=Number.isFinite(cartTotal)?cartTotal:0,initial=cod?Number(deposit.value||0):total;
   deposit.max=String(total);
-  detail.textContent='Sale total: '+fmt(total)+' · Received now: '+fmt(initial)+' · Balance due: '+fmt(Math.max(0,total-initial))+(delivery?' · Linked delivery will be created for '+deliveryDate.value+'.':' · No delivery-list entry.');
+  detail.textContent='Sale total: '+fmt(total)+' · Received now: '+fmt(initial)+' · Balance due: '+fmt(Math.max(0,total-initial))+(delivery?' · One linked delivery will be created for '+deliveryDate.value+'.':' · No delivery-list entry.');
  };
- for(const x of [fulfillment,payment,deposit,saleDate,deliveryDate,price,root.querySelector('[name=qty]'),sk]){x.addEventListener('change',toggle);x.addEventListener('input',toggle);}toggle();
+ for(const x of [fulfillment,payment,deposit,saleDate,deliveryDate]){x.addEventListener('change',toggle);x.addEventListener('input',toggle);}toggle();
  }else if(a==='purchase'){append('date','Date',d());append('title','ကုန်ပစ္စည်းအမည်');append('supplier','Supplier',{optional:true});append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='supplier'){append('name','Supplier name');append('phone','Phone');}else if(a==='expense'){append('date','Date',d());append('title','Title');append('category','Category');append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='attendance'){append('date','Date',d());append('workerId','Worker',{options:data.workers.map(w=>({value:String(w.id),label:w.name}))});append('status','Status',{options:[{value:'present',label:'တက်ရောက် (Present)'},{value:'absent',label:'ပျက်ကွက် (Absent)'},{value:'leave',label:'နေ့ဝက် (Half day)'}]});}else{append('pickupDate','Pickup date',d());append('custName','Customer');append('phone','Phone',{optional:true});append('where','Where');append('day','Delivery day / time (optional)',{optional:true});append('note','Note',{optional:true});}}
 async function submitRecord(e){if(!role||!data||!await requireSession())return;const action=$('action').value,input=Object.fromEntries(new FormData(e.target));const photo=input.photo;delete input.photo;if(action==='delivery'&&!Object.hasOwn(input,'day'))input.day='';if(action==='sale'){
- const total=Number(input.qty)*Number(input.unitPrice);
- if(!Number.isSafeInteger(Number(input.qty))||Number(input.qty)<=0||!Number.isFinite(total)||total<=0){$('recordStatus').textContent='Enter a valid whole quantity and positive price.';return;}
+ let total=0;
+ try{const cart=validatedSaleCart($('saleCartRows'),data.stocks);input.items=cart.items;total=cart.total;}
+ catch(err){$('recordStatus').textContent=String(err.message||'Invalid order items.');return;}
+ delete input.sku;delete input.qty;delete input.unitPrice;
  if(input.fulfillment==='delivery'){
   if(!String(input.custName||'').trim()||!String(input.custPhone||'').trim()||!String(input.custAddress||'').trim()||!input.deliveryDate||input.deliveryDate<input.date){$('recordStatus').textContent='Enter customer name, phone, address and delivery date on or after the sale date.';return;}
   if(input.deliveryType==='Deposit + COD'){const amount=Number(input.deposit);if(!Number.isFinite(amount)||amount<0||amount>=total){$('recordStatus').textContent='Deposit must be at least 0 and less than total; use Full Paid for full payment.';return;}}
