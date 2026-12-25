@@ -1,0 +1,310 @@
+/* SAN MAW — Atelier POS (presentation layer, v3.4.26).
+   A warm gallery canvas, forest-teak navigation, calm data hierarchy and
+   brass detail. All role, state, ledger and printing behavior stays in the
+   existing application. No hidden/display or visibility override here. */
+@media screen{
+/* Shared tokens. The existing Admin and Operations variables map to one system. */
+:root{
+ --atelier-bg:#f4f2ed;--atelier-paper:#faf9f6;--atelier-surface:#ffffff;
+ --atelier-ink:#20332e;--atelier-muted:#52625a;--atelier-line:#deded4;
+ --atelier-primary:#235247;--atelier-deep:#173d34;--atelier-soft:#e7eee9;
+ --atelier-wood:#895633;--atelier-brass:#e7c39c;--atelier-nav:#193831;
+ --atelier-nav-ink:#e7efe9;--atelier-nav-muted:#b4c7be;
+ --atelier-danger:#a93242;--atelier-positive:#176b4b;--atelier-focus:#996331;
+ --atelier-elevation:0 2px 5px rgba(30,48,39,.035),0 12px 28px rgba(30,48,39,.05);
+ --atelier-radius:15px;
+ --pos-ink:var(--atelier-ink);--pos-muted:var(--atelier-muted);--pos-bg:var(--atelier-bg);--pos-surface:var(--atelier-surface);
+ --pos-line:var(--atelier-line);--pos-primary:var(--atelier-primary);--pos-deep:var(--atelier-deep);--pos-gold:var(--atelier-focus);
+ --pos-soft:var(--atelier-soft);--pos-shadow:var(--atelier-elevation);--pos-action:var(--atelier-wood);--pos-paper:var(--atelier-paper);--pos-danger:var(--atelier-danger);
+ --ink:var(--atelier-ink);--muted:var(--atelier-muted);--subtle:var(--atelier-muted);--line:var(--atelier-line);
+ --surface:var(--atelier-surface);--bg:var(--atelier-bg);--accent:var(--atelier-primary);--accent-deep:var(--atelier-deep);
+ --accent-soft:var(--atelier-soft);--gold:var(--atelier-focus);--positive:var(--atelier-positive);--danger:var(--atelier-danger);
+ --shadow:var(--atelier-elevation);--action:var(--atelier-wood);--paper:var(--atelier-paper)
+}
+html.dark{
+ --atelier-bg:#172720;--atelier-paper:#20352b;--atelier-surface:#263b31;
+ --atelier-ink:#e6eee8;--atelier-muted:#bfccc1;--atelier-line:#40594b;
+ --atelier-primary:#a4d1b9;--atelier-deep:#c3e3d1;--atelier-soft:#344d40;
+ --atelier-wood:#e9bf96;--atelier-brass:#efcaa2;--atelier-nav:#142b22;
+ --atelier-nav-ink:#ecf4ee;--atelier-nav-muted:#b9cec0;--atelier-danger:#ffc1cb;
+ --atelier-positive:#a5dec0;--atelier-focus:#e8b781;
+ --atelier-elevation:0 2px 14px #101b16a0;
+ --pos-ink:var(--atelier-ink);--pos-muted:var(--atelier-muted);--pos-bg:var(--atelier-bg);--pos-surface:var(--atelier-surface);
+ --pos-line:var(--atelier-line);--pos-primary:var(--atelier-primary);--pos-deep:var(--atelier-deep);--pos-gold:var(--atelier-focus);
+ --pos-soft:var(--atelier-soft);--pos-shadow:var(--atelier-elevation);--pos-action:var(--atelier-wood);--pos-paper:var(--atelier-paper);--pos-danger:var(--atelier-danger)
+}
+body.pos-admin-shell,body.pos-ops-shell{
+ color:var(--atelier-ink);background:var(--atelier-bg);
+ font-family:Inter,"Noto Sans Myanmar","Myanmar Text",system-ui,sans-serif;
+ font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums;
+}
+body.pos-admin-shell main button:focus-visible,body.pos-admin-shell button:focus-visible,
+body.pos-ops-shell button:focus-visible,body.pos-ops-shell input:focus-visible,body.pos-ops-shell select:focus-visible,
+body.pos-admin-shell input:focus-visible,body.pos-admin-shell select:focus-visible,body.pos-ops-shell a:focus-visible{
+ outline:3px solid var(--atelier-focus);outline-offset:3px;
+}
+body.pos-admin-shell button:disabled,body.pos-ops-shell button:disabled{cursor:not-allowed}
+body.pos-admin-shell #adminHeader,body.pos-ops-shell header{
+ background:var(--atelier-surface)!important;color:var(--atelier-ink)!important;
+ border-bottom:1px solid var(--atelier-line);box-shadow:0 2px 12px #20332e08
+}
+#adminHeader .admin-brand-mark,body.pos-ops-shell .brand-mark{
+ background:var(--atelier-nav)!important;color:var(--atelier-brass)!important;
+ border:0;box-shadow:0 3px 6px #132c2520;border-radius:13px
+}
+#adminHeader h1,body.pos-ops-shell .brand h1{font-weight:750;letter-spacing:-.02em;line-height:1.5}
+#currentRoleDisplay,body.pos-ops-shell .brand small{color:var(--atelier-muted)!important;font-size:12px!important;font-weight:600}
+#adminHeader .admin-header-actions button,#adminHeader .admin-header-actions #roleToggleBtn,
+body.pos-ops-shell .header-actions button,body.pos-ops-shell .header-actions a{
+ background:var(--atelier-paper)!important;border:1px solid var(--atelier-line)!important;color:var(--atelier-ink)!important;
+ min-height:44px;border-radius:10px;box-shadow:none;font-weight:650
+}
+#adminHeader .admin-header-actions button:hover,body.pos-ops-shell .header-actions button:hover,
+#adminHeader .admin-header-actions #roleToggleBtn:hover{background:var(--atelier-soft)!important;border-color:var(--atelier-primary)!important}
+/* Responsive labels fix the old global hidden utility hiding desktop action text.
+   Only these two static header labels are toggled; application states are untouched. */
+#adminHeader .admin-label-mobile{display:none}
+#adminHeader .admin-label-desktop{display:inline}
+@media(max-width:600px){
+ #adminHeader .admin-label-desktop{display:none}
+ #adminHeader .admin-label-mobile{display:inline}
+}
+html.dark body.pos-admin-shell{background:var(--atelier-bg)!important;color:var(--atelier-ink)!important}
+html.dark body.pos-admin-shell main>section [class~="dark:bg-slate-900"]{background:var(--atelier-surface)!important}
+html.dark body.pos-admin-shell main>section [class~="text-slate-500"],html.dark body.pos-admin-shell main>section [class~="text-slate-400"]{color:var(--atelier-muted)!important}
+/* Clear distinction between ordinary navigation and transaction creation. */
+@media(min-width:900px){
+ body.pos-admin-shell[data-pos-role=Admin]{grid-template-columns:224px minmax(0,1fr);column-gap:26px;padding-left:24px;padding-right:24px}
+ body.pos-admin-shell[data-pos-role=Admin] #adminHeader{margin-left:-24px;margin-right:-24px;margin-bottom:20px}
+ body.pos-admin-shell[data-pos-role=Admin] #adminSidebar:not(.hidden){
+  background:var(--atelier-nav);border-color:var(--atelier-nav);color:var(--atelier-nav-ink);
+  border-radius:var(--atelier-radius);padding:14px 10px 12px;box-shadow:var(--atelier-elevation);gap:3px
+ }
+ #adminSidebar .admin-sidebar-label{color:var(--atelier-nav-muted);font-size:10px;font-weight:700;letter-spacing:.14em;padding:12px 10px 9px}
+ #adminSidebar button{color:var(--atelier-nav-ink);font-size:13px;font-weight:620;border-radius:10px;min-height:45px;padding:8px 12px}
+ #adminSidebar button .admin-icon,#adminSidebar button i{color:var(--atelier-nav-muted)}
+ #adminSidebar button:hover{background:#ffffff12}
+ #adminSidebar button[aria-current="page"]{background:#ffffff18;color:#fff;box-shadow:inset 3px 0 var(--atelier-brass);font-weight:750}
+ #adminSidebar button[aria-current="page"] .admin-icon,#adminSidebar button[aria-current="page"] i{color:var(--atelier-brass)}
+ #adminSidebar .admin-quick-sale,#adminSidebar .admin-quick-sale:hover{
+  background:var(--atelier-brass);color:#34271e;font-weight:750;box-shadow:none;border-radius:10px;margin-top:14px
+ }
+ #adminSidebar .admin-quick-sale:hover{background:#f2d8b9}
+ #adminSidebar .admin-quick-sale .admin-icon{color:inherit}
+ #adminSidebar .admin-sidebar-note{color:var(--atelier-nav-ink);border-color:#ffffff22;padding-top:15px;margin-top:18px}
+ #adminSidebar .admin-sidebar-note small{color:var(--atelier-nav-muted)}
+ #adminSidebar .admin-nav-badge{background:var(--atelier-brass);color:#382a20}
+}
+@media(min-width:900px) and (max-width:1120px){
+ body.pos-admin-shell[data-pos-role=Admin]{grid-template-columns:190px minmax(0,1fr);column-gap:18px}
+}
+body.pos-admin-shell #adminBreadcrumb{margin-bottom:12px}
+body.pos-admin-shell #activeTabIndicator{font-size:clamp(24px,2.6vw,34px);font-weight:750;letter-spacing:-.035em;line-height:1.5}
+body.pos-admin-shell #menuDropdown{border-radius:14px;box-shadow:0 14px 44px #19383120;padding:8px}
+body.pos-admin-shell #menuDropdown button{border-radius:8px}
+body.pos-admin-shell main>section>div.bg-white,body.pos-admin-shell main>section .bg-white:not([class*="bg-white/"]){
+ border-color:var(--atelier-line);box-shadow:var(--atelier-elevation);border-radius:var(--atelier-radius)
+}
+body.pos-admin-shell main>section>div:first-child:not(#adminOverviewCard){
+ padding-top:17px;padding-bottom:17px
+}
+body.pos-admin-shell main h2{font-size:clamp(18px,1.72vw,22px)!important;font-weight:740;letter-spacing:-.02em}
+body.pos-admin-shell main h3{font-weight:700}
+body.pos-admin-shell main input,body.pos-admin-shell main select,
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) input:not([type="checkbox"]):not([type="radio"]),
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) select,body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) textarea{
+ border-radius:10px;min-height:44px;font-size:14px;border-color:var(--atelier-line);background:var(--atelier-surface)
+}
+body.pos-admin-shell main button,body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) button{border-radius:10px;min-height:44px}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) button[onclick^="closeModal("]{min-width:44px}
+body.pos-admin-shell main .admin-primary,body.pos-admin-shell main button.bg-amber-800,
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) button.bg-amber-800{
+ box-shadow:0 3px 6px #173d341b;border-color:var(--atelier-primary);font-size:13px;font-weight:740
+}
+/* Distinct functional tiles, no mosaic of undifferentiated buttons. */
+#adminOverviewCard{
+ padding:24px!important;border-radius:var(--atelier-radius)!important;
+ background:var(--atelier-surface)!important
+}
+#adminOverviewCard .admin-overview-heading{padding-bottom:14px;border-bottom:1px solid var(--atelier-line);align-items:center}
+#adminOverviewCard .admin-overview-heading h2{font-size:clamp(22px,2.55vw,31px)!important;font-weight:750;line-height:1.35}
+#adminOverviewCard .admin-eyebrow{color:var(--atelier-wood);font-size:10px;letter-spacing:.15em;font-weight:750}
+#adminOverviewCard .admin-summary-grid{
+ gap:10px;border:0;border-radius:0;background:transparent;overflow:visible
+}
+#adminOverviewCard .admin-summary-grid button{
+ border:1px solid var(--atelier-line)!important;border-radius:12px!important;background:var(--atelier-paper);
+ padding:16px!important;min-height:115px;gap:5px;box-shadow:none;
+ transition:background .16s ease,border-color .16s ease
+}
+#adminOverviewCard .admin-summary-grid button:hover{background:var(--atelier-soft);border-color:var(--atelier-primary)!important}
+#adminOverviewCard .admin-summary-grid button:nth-child(3){background:var(--atelier-nav);color:#fff;border-color:var(--atelier-nav)!important}
+#adminOverviewCard .admin-summary-grid button:nth-child(3) small{color:#c9dbd0}
+#adminOverviewCard .admin-summary-grid button:nth-child(3) strong{color:#fff}
+#adminOverviewCard .admin-summary-grid button:nth-child(3) span{color:var(--atelier-brass)}
+#adminOverviewCard .admin-summary-grid button:nth-child(3):hover{background:#254b40}
+#adminOverviewCard .admin-summary-grid strong{font-size:clamp(26px,3vw,36px);font-weight:750;letter-spacing:-.045em}
+#adminOverviewCard .admin-summary-grid small{font-size:12px;font-weight:650;color:var(--atelier-muted)}
+#adminOverviewCard .admin-summary-grid span{font-size:11px;font-weight:650;color:var(--atelier-wood)}
+body.pos-admin-shell .admin-record-table th{background:var(--atelier-paper);font-size:11px;letter-spacing:.025em;padding:13px 10px}
+body.pos-admin-shell .admin-record-table td{padding:13px 10px;font-size:13px}
+body.pos-admin-shell main .admin-record-table tr:hover td{background:var(--atelier-soft)}
+body.pos-admin-shell .admin-record-table td:last-child button:not(:disabled){border-radius:9px!important;min-height:44px!important}
+body.pos-admin-shell main .stock-card-actions button{border-radius:9px!important}
+body.pos-admin-shell main .sm-stock-card{border-radius:13px!important}
+body.pos-admin-shell #stockListPanel,body.pos-admin-shell #stockCategoryPanel{border-radius:var(--atelier-radius)}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal)>div:not([class*="min-h"]){border-radius:18px}
+body.pos-admin-shell #googleLoginModal,body.pos-admin-shell #startupRoleModal,body.pos-admin-shell #startupAdminPinModal{background:#193831df!important}
+body.pos-admin-shell #googleLoginModal>div,body.pos-admin-shell #startupRoleModal>div,body.pos-admin-shell #startupAdminPinModal>div{
+ border-radius:20px!important;border-top:4px solid var(--atelier-brass)!important;box-shadow:0 20px 80px #142a2250!important
+}
+/* Transaction entry is a layered panel. Keep close action, fields and submit intact. */
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) .min-h-full>div.bg-white{border-radius:18px;border-color:var(--atelier-line)}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) .min-h-full>div.bg-white>div:first-child.bg-amber-900{
+ background:var(--atelier-nav)!important;color:white!important;padding:14px 20px
+}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) .min-h-full>div.bg-white>div:first-child.bg-amber-900 button{
+ background:#ffffff15!important;color:var(--atelier-brass)!important;min-width:44px;min-height:44px
+}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) .min-h-full>div.bg-white>div:first-child.bg-amber-900 i{color:var(--atelier-brass)!important}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) .min-h-full .bg-slate-50{
+ background:var(--atelier-paper);border-color:var(--atelier-line);border-radius:14px
+}
+body.pos-admin-shell [id$="Modal"]:not(#voucherPreviewModal) .min-h-full .bg-amber-50{
+ background:var(--atelier-soft);border-color:var(--atelier-line)
+}
+body.pos-admin-shell #section-report>div:nth-child(2){
+ background:linear-gradient(125deg,#193831,#285548)!important;border-color:#254e42!important;border-radius:var(--atelier-radius)!important
+}
+body.pos-admin-shell #section-report>div:nth-child(2) p,body.pos-admin-shell #section-report>div:nth-child(2) span{color:#d6e5db!important}
+body.pos-admin-shell #cardNetProfitContainer{border-radius:13px!important}
+body.pos-admin-shell #secureStockApprovalList article{border-radius:12px!important}
+/* GM + Staff: the same shell, with no role-state overrides. */
+body.pos-ops-shell main{max-width:1600px;padding:18px 24px 32px}
+body.pos-ops-shell header{padding-top:12px;padding-bottom:12px}
+body.pos-ops-shell #status{border-radius:10px;padding:9px 12px;font-size:12px}
+body.pos-ops-shell #status[data-kind="neutral"]{background:var(--atelier-paper)}
+body.pos-ops-shell .workspace-main{gap:18px}
+body.pos-ops-shell .range{padding:4px 0 12px}
+body.pos-ops-shell .workspace-title h2{font-size:clamp(24px,2.65vw,34px);font-weight:750;line-height:1.45;letter-spacing:-.035em}
+body.pos-ops-shell .eyebrow,body.pos-ops-shell .login-eyebrow{color:var(--atelier-wood);font-weight:740;letter-spacing:.13em}
+body.pos-ops-shell .role-chip,body.pos-ops-shell .private-tag{background:var(--atelier-soft);border-color:var(--atelier-line);color:var(--atelier-primary);border-radius:20px;font-weight:700}
+body.pos-ops-shell .section-heading{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--atelier-line);align-items:center}
+body.pos-ops-shell h2{font-size:clamp(18px,1.72vw,22px);font-weight:740;letter-spacing:-.02em;line-height:1.45}
+body.pos-ops-shell section{border-radius:var(--atelier-radius);border-color:var(--atelier-line);box-shadow:var(--atelier-elevation);padding:20px}
+body.pos-ops-shell section.range{box-shadow:none;padding:4px 0 12px}
+body.pos-ops-shell button{min-height:44px;border-radius:10px;font-size:13px;font-weight:700}
+body.pos-ops-shell button.secondary{background:var(--atelier-surface);border-color:var(--atelier-line)}
+body.pos-ops-shell button.secondary:hover{background:var(--atelier-soft);border-color:var(--atelier-primary)}
+body.pos-ops-shell button.danger{color:var(--atelier-danger);border-color:var(--atelier-line);background:transparent}
+body.pos-ops-shell button.danger:not(:disabled):hover{background:#fff1ef;border-color:#dfafab}
+body.pos-ops-shell input,body.pos-ops-shell select{border-radius:10px;min-height:44px;font-size:14px;border-color:var(--atelier-line)}
+body.pos-ops-shell #fields{border-radius:12px;background:var(--atelier-paper)}
+body.pos-ops-shell #save{box-shadow:0 3px 9px #173d3422}
+body.pos-ops-shell .sale-cart{background:var(--atelier-surface);border-color:var(--atelier-line);border-radius:12px}
+body.pos-ops-shell .sale-cart-line{background:var(--atelier-paper);border-color:var(--atelier-line);border-radius:10px}
+body.pos-ops-shell #saleOrderTotals{background:var(--atelier-soft);border-radius:9px;padding:12px;color:var(--atelier-ink)}
+body.pos-ops-shell .stock-controls{background:var(--atelier-paper);border-radius:12px}
+body.pos-ops-shell .record-table th{background:var(--atelier-paper);padding:13px 9px}
+body.pos-ops-shell .record-table td{padding:13px 9px}
+body.pos-ops-shell .record-table tr:hover td{background:var(--atelier-soft)}
+body.pos-ops-shell .stock-actions button{border-radius:9px;min-height:44px}
+body.pos-ops-shell .sm-stock-card{border-radius:13px!important}
+body.pos-ops-shell #queue section{border-radius:12px;padding:15px}
+body.pos-ops-shell .compare-card{border-radius:10px}
+body.pos-ops-shell .empty-state{padding:25px;border-radius:12px;min-height:92px}
+body.pos-ops-shell .operation-grid{gap:10px;border:0;border-radius:0;background:transparent;overflow:visible}
+body.pos-ops-shell .operation-grid button,
+body.pos-ops-shell .operation-grid button:not(:last-child),
+body.pos-ops-shell .operation-grid button:last-child{
+ border:1px solid var(--atelier-line);border-radius:12px;background:var(--atelier-paper);
+ min-height:112px;padding:15px;box-shadow:none;gap:5px;text-align:left
+}
+body.pos-ops-shell .operation-grid button:hover{background:var(--atelier-soft);border-color:var(--atelier-primary)}
+body.pos-ops-shell .operation-grid button:nth-child(3){background:var(--atelier-nav);border-color:var(--atelier-nav)}
+body.pos-ops-shell .operation-grid button:nth-child(3):hover{background:#254b40}
+body.pos-ops-shell .operation-grid button:nth-child(3) span{color:#c9dbd0}
+body.pos-ops-shell .operation-grid button:nth-child(3) strong{color:white}
+body.pos-ops-shell .operation-grid button:nth-child(3) small{color:var(--atelier-brass)}
+body.pos-ops-shell .operation-grid button strong{font-weight:750;font-size:clamp(26px,3vw,36px);letter-spacing:-.045em}
+body.pos-ops-shell .operation-grid button span{font-size:12px;color:var(--atelier-muted);font-weight:650}
+body.pos-ops-shell .operation-grid button small{font-size:11px;color:var(--atelier-wood);font-weight:650}
+body.pos-ops-shell .metric-card{border-radius:12px;padding:17px;min-height:95px;background:var(--atelier-paper);border-color:var(--atelier-line)}
+body.pos-ops-shell .metric-card .metric-number{font-size:clamp(18px,2.4vw,28px);font-weight:760;letter-spacing:-.035em}
+body.pos-ops-shell .metric-card.hero{background:linear-gradient(125deg,#193831,#285548);border-color:#254e42}
+body.pos-ops-shell .metric-card.hero .metric-number{color:#fff}
+body.pos-ops-shell .metric-card.hero .metric-label,body.pos-ops-shell .metric-card.hero .metric-note{color:#dcebe3}
+body.pos-ops-shell .metric-card.profit{background:#ebf5ed;border-color:#cfe4d3}
+body.pos-ops-shell .metric-card.loss{background:#fff1ef;border-color:#f0cec8}
+body.pos-ops-shell .payment-card{border-radius:10px}
+body.pos-ops-shell #login{border-top:4px solid var(--atelier-brass);border-radius:20px;padding:28px;box-shadow:0 18px 60px #19383115}
+@media(min-width:851px){
+ body.pos-ops-shell #app{grid-template-columns:224px minmax(0,1fr);gap:26px}
+ body.pos-ops-shell .workspace-sidebar{background:var(--atelier-nav);border-color:var(--atelier-nav);color:var(--atelier-nav-ink);border-radius:15px;padding:14px 10px 12px;box-shadow:var(--atelier-elevation)}
+ body.pos-ops-shell .nav-title{color:var(--atelier-nav-muted);font-size:10px;letter-spacing:.14em;font-weight:700;padding:12px 10px 9px}
+ body.pos-ops-shell #staffNav button{color:var(--atelier-nav-ink);font-size:13px;font-weight:620;border-radius:10px;min-height:45px;padding:8px 12px}
+ body.pos-ops-shell #staffNav button .nav-icon{color:var(--atelier-nav-muted)}
+ body.pos-ops-shell #staffNav button:hover{background:#ffffff12}
+ body.pos-ops-shell #staffNav button[aria-current="page"]{background:#ffffff18;color:white;box-shadow:inset 3px 0 var(--atelier-brass);font-weight:750}
+ body.pos-ops-shell #staffNav button[aria-current="page"] .nav-icon{color:var(--atelier-brass)}
+ body.pos-ops-shell #staffNav .new-record-nav,body.pos-ops-shell #staffNav .new-record-nav[aria-current="page"]{
+  background:var(--atelier-brass);border-color:var(--atelier-brass);color:#34271e;box-shadow:none;font-weight:750;margin-top:14px
+ }
+ body.pos-ops-shell #staffNav .new-record-nav:hover{background:#f2d8b9}
+ body.pos-ops-shell #staffNav .new-record-nav .nav-icon{color:#34271e}
+ body.pos-ops-shell .sidebar-note{color:var(--atelier-nav-ink);border-color:#ffffff22;padding-top:15px;margin-top:18px}
+ body.pos-ops-shell .sidebar-note small{color:var(--atelier-nav-muted)}
+ body.pos-ops-shell .badge{background:var(--atelier-brass);color:#382a20}
+}
+@media(min-width:851px) and (max-width:1120px){
+ body.pos-ops-shell #app{grid-template-columns:190px minmax(0,1fr);gap:18px}
+}
+/* Mobile: high-contrast primary actions, readable records, consistent bottom navigation.
+   Preserve all existing expandable-menu and sticky-navigation state rules. */
+@media(max-width:899px){
+ body[data-pos-role=Admin] #adminBottomNav:not(.hidden){border-top:1px solid var(--atelier-line);box-shadow:0 -7px 20px #19383110;background:var(--atelier-surface)}
+ #adminBottomNav button{font-size:11px;min-height:51px;border-radius:10px}
+ #adminBottomNav button[aria-current="page"]{color:var(--atelier-primary);background:var(--atelier-soft);font-weight:750}
+ #adminBottomNav button[aria-current="page"] svg{color:var(--atelier-primary)}
+}
+@media(max-width:850px){
+ body.pos-ops-shell main{padding:12px 12px 100px}
+ body.pos-ops-shell .workspace-main{gap:14px}
+ body.pos-ops-shell .workspace-sidebar[data-expanded="true"]{background:var(--atelier-surface);border-radius:14px;box-shadow:var(--atelier-elevation)}
+ body.pos-ops-shell #staffNav button{border-radius:10px;min-height:64px}
+ body.pos-ops-shell #staffNav .new-record-nav{min-height:44px}
+ body.pos-ops-shell .mobile-bottom{background:var(--atelier-surface);border-color:var(--atelier-line);box-shadow:0 -7px 20px #19383110}
+ body.pos-ops-shell .mobile-bottom button{font-size:11px;min-height:51px;border-radius:10px}
+ body.pos-ops-shell .mobile-bottom button[aria-current="page"],body.pos-ops-shell .mobile-bottom button[aria-current="page"] span{background:var(--atelier-soft);color:var(--atelier-primary)}
+}
+@media(max-width:600px){
+ body.pos-admin-shell #adminHeader .admin-header-actions button,body.pos-ops-shell .header-actions button{min-height:44px;padding:6px 8px}
+ body.pos-admin-shell #currentRoleDisplay,body.pos-ops-shell .brand small{font-size:10px!important}
+ body.pos-admin-shell #activeTabIndicator{font-size:23px}
+ body.pos-admin-shell main h2,body.pos-ops-shell h2{font-size:18px!important}
+ #adminOverviewCard{padding:15px!important}
+ #adminOverviewCard .admin-overview-heading h2{font-size:21px!important}
+ #adminOverviewCard .admin-summary-grid{gap:8px}
+ #adminOverviewCard .admin-summary-grid button{min-height:94px;padding:12px!important}
+ #adminOverviewCard .admin-summary-grid button:last-child{min-height:64px}
+ #adminOverviewCard .admin-summary-grid strong{font-size:28px}
+ body.pos-ops-shell section{padding:15px}
+ body.pos-ops-shell .range .workspace-title h2{font-size:23px}
+ body.pos-ops-shell .section-heading{margin-bottom:12px;padding-bottom:12px}
+ body.pos-ops-shell .operation-grid{gap:8px}
+ body.pos-ops-shell .operation-grid button,body.pos-ops-shell .operation-grid button:not(:last-child),body.pos-ops-shell .operation-grid button:last-child{min-height:94px;padding:12px}
+ body.pos-ops-shell .operation-grid button:last-child{min-height:64px}
+ body.pos-ops-shell .metric-card{padding:12px;min-height:87px}
+ body.pos-ops-shell .metric-card .metric-number{font-size:19px}
+ body.pos-admin-shell main .admin-record-table tbody,body.pos-ops-shell .record-table tbody{border-radius:12px}
+ body.pos-ops-shell .record-table tbody tr,body.pos-admin-shell main .admin-record-table tbody tr{padding:14px 12px}
+ body.pos-ops-shell #fields{padding:12px}
+}
+@media(max-width:365px){
+ body.pos-ops-shell .metric-card .metric-number{font-size:17px}
+ body.pos-admin-shell #activeTabIndicator,body.pos-ops-shell .range .workspace-title h2{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){
+ #adminOverviewCard .admin-summary-grid button{transition:none}
+}
+}

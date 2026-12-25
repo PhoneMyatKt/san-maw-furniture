@@ -214,7 +214,7 @@ async function settleDeliveryAction(operation,input,button){
  finally{deliverySettlementBusy=false;button.disabled=false;}
 }
 function render(){if(!data)return;const gm=isManager();$('finance').hidden=!gm;if(gm)renderFinance(data.finance);else $('financialSummary').replaceChildren();
- $('stockTotal').textContent=String(data.stocks.length);$('unitTotal').textContent=String(data.stocks.reduce((n,r)=>n+Number(r.qty||0),0));$('salesTotal').textContent=String(data.sales.length);$('deliveryTotal').textContent=String(data.deliveries.filter(x=>!x.isCompleted).length);
+ $('stockTotal').textContent=String(data.stocks.length);$('unitTotal').textContent=String(data.stocks.reduce((n,r)=>n+Number(r.qty||0),0));$('salesTotal').textContent=String(data.sales.length);$('deliveryTotal').textContent=String(gm?data.openDeliveryCount??data.deliveries.filter(x=>!x.isCompleted).length:data.deliveries.filter(x=>!x.isCompleted).length);
  $('gmShortcuts').hidden=!gm;$('bottomOverview').hidden=!gm;
  renderStocks();
  table('sales',[['Date','date'],['Item','itemName'],['Qty','qty'],['Total','total',fmt],['Initial method','paymentType'],['Receipts','payments',v=>Array.isArray(v)&&v.length?v.map(p=>p.date+' · '+p.paymentType+' · '+fmt(p.amount)).join('; '):'—'],['Payment status','remaining',v=>Number(v||0)>0?'Balance due: '+fmt(v):'Paid'],['Fulfillment','fulfillment',(v,r)=>v==='delivery'?'Delivery':v==='pickup'?'Self pickup':r.deliveryType||'Legacy'],['Delivery date','deliveryDate'],...(gm?[['COGS','totalCogs',fmt],['Action','id',(v,r)=>Number(r.remaining||0)>0?settlementControl('collect',r):'—']]:[])],data.sales);
@@ -232,6 +232,9 @@ async function refresh(){
   if(isManager()){
    const raw=requireLedger(await main().get({source:'server'})); if(e!==epoch)return;
    data=SanMawCore.snapshot(raw,role,{from,to});
+   // The Overview represents all pending fulfillment, including overdue or future dates.
+   // Keep the detailed delivery list scoped to the selected scheduled date range.
+   data.openDeliveryCount=(raw.preorders||[]).filter(p=>!p.isCompleted).length;
   } else {
    const doc=await view().get({source:'server'});if(e!==epoch)return;
    if(!doc.exists)throw Error('Staff view not published. Ask the manager to refresh it.');

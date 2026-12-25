@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.25)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.26)</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -125,6 +125,7 @@
     </style>
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
+<link rel="stylesheet" href="pos-premium-ui.css?v=3.4.26">
 </head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
@@ -133,7 +134,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.25)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.26)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -250,10 +251,10 @@
                 <span id="topApprovalBadge" class="absolute -top-1.5 -right-1.5 bg-rose-600 text-white text-[9px] sm:text-[10px] min-w-[16px] sm:min-w-[18px] h-[16px] sm:h-[18px] px-1 rounded-full flex items-center justify-center font-bold shadow-md z-10 hidden">0</span>
             </button>
             <button onclick="openSettingsModal()" class="bg-amber-900/80 hover:bg-amber-900 dark:bg-amber-900 text-amber-200 px-2 sm:px-3 py-1.5 rounded-xl text-[10px] sm:text-xs font-medium border border-amber-700/50 transition flex items-center space-x-1" title="Settings">
-                <svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg> <span class="hidden sm:inline">Settings</span>
+                <svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg> <span class="admin-label-desktop">Settings</span>
             </button>
-            <button onclick="promptRoleSwitch()" id="roleToggleBtn" class="bg-amber-950/60 hover:bg-amber-950 text-amber-100 px-2 sm:px-3 py-1.5 rounded-xl text-[10px] sm:text-xs font-medium border border-amber-700/50 transition flex items-center space-x-1">
-                <i class="fa-solid fa-user-shield mr-1"></i> <span class="hidden sm:inline">Switch Role</span><span class="inline sm:hidden">Switch</span>
+            <button onclick="promptRoleSwitch()" id="roleToggleBtn" aria-label="Switch role" title="Switch role" class="bg-amber-950/60 hover:bg-amber-950 text-amber-100 px-2 sm:px-3 py-1.5 rounded-xl text-[10px] sm:text-xs font-medium border border-amber-700/50 transition flex items-center space-x-1">
+                <i class="fa-solid fa-user-shield mr-1"></i> <span class="admin-label-desktop">Switch Role</span><span class="admin-label-mobile" aria-hidden="true">Switch</span>
             </button>
         </div>
     </div>
@@ -1939,16 +1940,16 @@
             div.className = "bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 p-3 rounded-xl space-y-1.5 text-xs";
             div.innerHTML = `
                 <div class="flex justify-between items-center border-b border-slate-200 dark:border-slate-700 pb-1">
-                    <span class="font-bold text-slate-900 dark:text-slate-100">${w.name} <span class="text-[10px] text-slate-500 font-normal">(${w.role || 'Staff'})</span></span>
+                    <span class="font-bold text-slate-900 dark:text-slate-100">${voucherEscape(w.name)} <span class="text-[10px] text-slate-500 font-normal">(${voucherEscape(w.role || 'Staff')})</span></span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
                     <div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 p-2 rounded-lg">
                         <span class="font-bold text-rose-900 dark:text-rose-300 block mb-0.5">❌ ပျက်ကွက်ရက်များ (${absentDates.length} ရက်):</span>
-                        <span class="text-slate-700 dark:text-slate-300 font-mono">${absentDates.length > 0 ? absentDates.join(', ') : 'မရှိပါ။'}</span>
+                        <span class="text-slate-700 dark:text-slate-300 font-mono">${absentDates.length > 0 ? voucherEscape(absentDates.join(', ')) : 'မရှိပါ။'}</span>
                     </div>
                     <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 p-2 rounded-lg">
                         <span class="font-bold text-amber-900 dark:text-amber-300 block mb-0.5">📌 နေ့ဝက်ပျက်ရက်များ (${leaveDates.length} ရက်):</span>
-                        <span class="text-slate-700 dark:text-slate-300 font-mono">${leaveDates.length > 0 ? leaveDates.join(', ') : 'မရှိပါ။'}</span>
+                        <span class="text-slate-700 dark:text-slate-300 font-mono">${leaveDates.length > 0 ? voucherEscape(leaveDates.join(', ')) : 'မရှိပါ။'}</span>
                     </div>
                 </div>
             `;
@@ -2220,9 +2221,9 @@
                     <div class="text-[10px] text-slate-400 font-mono stock-row-sku"></div></div>
                 </td>
                 <td class="p-3">
-                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-900">${st.category || 'General'}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-900">${voucherEscape(st.category || 'General')}</span>
                 </td>
-                <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${st.qty}</td>
+                <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${voucherEscape(st.qty)}</td>
                 <td class="p-3 text-right font-bold text-slate-800 dark:text-slate-200">${Number(st.salePrice).toLocaleString()} Ks</td>
                 <td class="p-3 text-right font-bold text-slate-600 dark:text-slate-400 admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">${Number(st.cogs || 0).toLocaleString()} Ks</td>
                 <td class="p-3 text-right admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
@@ -2272,7 +2273,7 @@
             pill.onclick = () => editStock(realIdx);
             pill.className = "px-1.5 py-0.5 sm:px-2 sm:py-1 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-900 rounded-lg sm:rounded-xl text-[9px] sm:text-[11px] font-semibold text-amber-900 dark:text-amber-200 flex items-center space-x-0.5 sm:space-x-1 transition shrink-0 font-mono";
             pill.innerHTML = `
-                <span class="truncate">${st.sku}</span>
+                <span class="truncate">${voucherEscape(st.sku)}</span>
                 <i class="fa-solid fa-pen text-[7px] sm:text-[9px] text-amber-800 dark:text-amber-300 ml-0.5"></i>
             `;
             grid.appendChild(pill);
@@ -2334,7 +2335,7 @@
         if (select) {
             let html = `<option value="">-- စတော့ပစ္စည်း ရွေးပါ --</option>`;
             db.stocks.forEach((st, idx) => {
-                html += `<option value="${idx}">${st.name} (SKU: ${st.sku} | လက်ကျန်: ${st.qty} | ဈေး: ${Number(st.salePrice).toLocaleString()} Ks)</option>`;
+                html += `<option value="${idx}">${voucherEscape(st.name)} (SKU: ${voucherEscape(st.sku)} | လက်ကျန်: ${voucherEscape(st.qty)} | ဈေး: ${Number(st.salePrice).toLocaleString()} Ks)</option>`;
             });
             select.innerHTML = html;
         }
@@ -2515,8 +2516,8 @@
             html += `
                 <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
                     <div class="min-w-0 pr-2">
-                        <div class="font-bold text-slate-800 dark:text-slate-100 truncate">${idx + 1}. ${item.itemName}</div>
-                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">${item.qty} x ${Number(item.unitPrice).toLocaleString()} Ks</div>
+                        <div class="font-bold text-slate-800 dark:text-slate-100 truncate">${idx + 1}. ${voucherEscape(item.itemName)}</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">${voucherEscape(item.qty)} x ${Number(item.unitPrice).toLocaleString()} Ks</div>
                     </div>
                     <div class="flex items-center space-x-2 shrink-0">
                         <span class="font-bold text-amber-900 dark:text-amber-300 font-mono">${Number(sub).toLocaleString()} Ks</span>
@@ -2651,7 +2652,7 @@
             let optionsHtml = `<option value="">📁 လအလိုက် အားလုံး (${db.sales.length})</option>`;
             availableMonths.forEach(m => {
                 let count = db.sales.filter(s => s.date && s.date.startsWith(m)).length;
-                optionsHtml += `<option value="${m}" ${currentSelectedMonth === m ? 'selected' : ''}>📁 ${m} (${count} ခု)</option>`;
+                optionsHtml += `<option value="${voucherEscape(m)}" ${currentSelectedMonth === m ? 'selected' : ''}>📁 ${voucherEscape(m)} (${count} ခု)</option>`;
             });
             monthFilter.innerHTML = optionsHtml;
         }
@@ -2682,20 +2683,20 @@
             let isPendingEdit = db.approvals.some(a => a.type === 'sale_edit' && a.targetId === s.id);
             let isPending = isPendingDelete || isPendingEdit;
 
-            let itemsHtml = items.map(it => `<div class="font-semibold text-slate-800 dark:text-slate-100">${it.itemName} <span class="text-amber-800 dark:text-amber-300 font-mono text-[11px]">x${it.qty}</span></div>`).join('');
+            let itemsHtml = items.map(it => `<div class="font-semibold text-slate-800 dark:text-slate-100">${voucherEscape(it.itemName)} <span class="text-amber-800 dark:text-amber-300 font-mono text-[11px]">x${voucherEscape(it.qty)}</span></div>`).join('');
 
             let tr = document.createElement('tr');
             tr.className = "hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors";
             tr.innerHTML = `
                 <td class="p-3">
-                    <div class="font-bold text-slate-900 dark:text-slate-100">${s.custName || 'Guest'}</div>
-                    <div class="text-[10px] text-slate-400 font-mono">${s.date || '-'} | ${s.custPhone || ''}</div>
+                    <div class="font-bold text-slate-900 dark:text-slate-100">${voucherEscape(s.custName || 'Guest')}</div>
+                    <div class="text-[10px] text-slate-400 font-mono">${voucherEscape(s.date || '-')} | ${voucherEscape(s.custPhone || '')}</div>
                 </td>
                 <td class="p-3">
                     ${itemsHtml}
-                    <div class="text-[10px] text-amber-900 dark:text-amber-400 font-medium mt-0.5">${s.paymentType || 'Cash'} (${s.deliveryType || 'Full Paid'})</div>
+                    <div class="text-[10px] text-amber-900 dark:text-amber-400 font-medium mt-0.5">${voucherEscape(s.paymentType || 'Cash')} (${voucherEscape(s.deliveryType || 'Full Paid')})</div>
                 </td>
-                <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${s.qty}</td>
+                <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${voucherEscape(s.qty)}</td>
                 <td class="p-3 text-right">
                     <div class="font-bold text-slate-900 dark:text-slate-100">${Number(totalRev).toLocaleString()} Ks</div>
                     ${s.remaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(s.remaining).toLocaleString()} Ks</div>` : `<div class="text-[10px] text-emerald-700 font-semibold">Full Paid</div>`}
@@ -2869,9 +2870,13 @@
         }
     }
 
+    let expenseEditTarget=null;
     function openExpenseModal(index = null) {
+        expenseEditTarget=null;
         if (index !== null && index !== undefined && index !== '') {
             let ex = db.expenses[index];
+            if(!ex){showToast('Record changed. Refresh and reopen.','error');return;}
+            expenseEditTarget={id:ex.id,snapshot:stableJson(ex)};
             document.getElementById('editExpenseIndex').value = index;
             document.getElementById('expTitle').value = ex.title || '';
             document.getElementById('expCategory').value = ex.category || 'ကားခ';
@@ -2894,6 +2899,13 @@
     async function saveExpense() {
         if(!ownerWriteReady())return;
         let index = document.getElementById('editExpenseIndex').value;
+        if(index!==''){
+            const matches=db.expenses.map((r,i)=>r.id===expenseEditTarget?.id?i:-1).filter(i=>i>=0);
+            if(!expenseEditTarget||matches.length!==1||stableJson(db.expenses[matches[0]])!==expenseEditTarget.snapshot){
+                showToast('Record changed while form was open. Close and reopen, then verify.','error');return;
+            }
+            index=String(matches[0]);
+        }
         let title = document.getElementById('expTitle').value.trim();
         let category = document.getElementById('expCategory').value;
         let paymentType = document.getElementById('expPaymentType').value || 'Cash';
@@ -2905,7 +2917,7 @@
             return;
         }
 
-        let expObj = { id: index === '' ? Date.now() : db.expenses[index].id, title, category, paymentType, amount, date };
+        let expObj = { id: index === '' ? SanMawCore.nextRecordId(db) : db.expenses[index].id, title, category, paymentType, amount, date };
 
         if (index === '') {
             db.expenses.push(expObj);
@@ -2958,7 +2970,7 @@
             let optionsHtml = `<option value="">📁 လအလိုက် အားလုံး (${db.expenses.length})</option>`;
             availableMonths.forEach(m => {
                 let count = db.expenses.filter(ex => ex.date && ex.date.startsWith(m)).length;
-                optionsHtml += `<option value="${m}" ${currentSelectedMonth === m ? 'selected' : ''}>📁 ${m} (${count} ခု)</option>`;
+                optionsHtml += `<option value="${voucherEscape(m)}" ${currentSelectedMonth === m ? 'selected' : ''}>📁 ${voucherEscape(m)} (${count} ခု)</option>`;
             });
             monthFilter.innerHTML = optionsHtml;
         }
@@ -2985,12 +2997,12 @@
             tr.className = "hover:bg-slate-50 transition-colors";
             tr.innerHTML = `
                 <td class="p-3">
-                    <div class="font-bold text-slate-900">${ex.title}</div>
-                    <div class="text-[10px] text-slate-400 font-mono">${ex.date || '-'}</div>
+                    <div class="font-bold text-slate-900">${voucherEscape(ex.title)}</div>
+                    <div class="text-[10px] text-slate-400 font-mono">${voucherEscape(ex.date || '-')}</div>
                 </td>
                 <td class="p-3">
-                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 block w-max">${ex.category}</span>
-                    <span class="text-[10px] text-slate-500 font-semibold mt-1 block"><i class="fa-solid fa-wallet mr-1 text-amber-700"></i>${payM}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 block w-max">${voucherEscape(ex.category)}</span>
+                    <span class="text-[10px] text-slate-500 font-semibold mt-1 block"><i class="fa-solid fa-wallet mr-1 text-amber-700"></i>${voucherEscape(payM)}</span>
                 </td>
                 <td class="p-3 text-right font-bold text-rose-600">-${Number(ex.amount).toLocaleString()} Ks</td>
                 <td class="p-3 text-center">
@@ -3079,10 +3091,14 @@
     let pendingAdminPin = '';
     let pendingStaffPin = '';
 
+    let purchaseEditTarget=null;
     function openPurchaseModal(index = null) {
+        purchaseEditTarget=null;
         if (currentRole !== 'Admin') return;
         if (index !== null && index !== undefined && index !== '') {
             let p = db.purchases[index];
+            if(!p){showToast('Record changed. Refresh and reopen.','error');return;}
+            purchaseEditTarget={id:p.id,snapshot:stableJson(p)};
             document.getElementById('editPurchaseIndex').value = index;
             document.getElementById('purchTitle').value = p.title || '';
             document.getElementById('purchSupplier').value = p.supplier || '';
@@ -3106,6 +3122,13 @@
         if(!ownerWriteReady())return;
         if (currentRole !== 'Admin') return;
         let index = document.getElementById('editPurchaseIndex').value;
+        if(index!==''){
+            const matches=db.purchases.map((r,i)=>r.id===purchaseEditTarget?.id?i:-1).filter(i=>i>=0);
+            if(!purchaseEditTarget||matches.length!==1||stableJson(db.purchases[matches[0]])!==purchaseEditTarget.snapshot){
+                showToast('Record changed while form was open. Close and reopen, then verify.','error');return;
+            }
+            index=String(matches[0]);
+        }
         let title = document.getElementById('purchTitle').value.trim();
         let supplier = document.getElementById('purchSupplier').value.trim();
         let paymentType = document.getElementById('purchPaymentType').value || 'Cash';
@@ -3117,7 +3140,7 @@
             return;
         }
 
-        let purchObj = { id: index === '' ? Date.now() : db.purchases[index].id, title, supplier, paymentType, amount, date };
+        let purchObj = { id: index === '' ? SanMawCore.nextRecordId(db) : db.purchases[index].id, title, supplier, paymentType, amount, date };
 
         if (index === '') {
             db.purchases.push(purchObj);
@@ -3151,7 +3174,7 @@
             let optionsHtml = `<option value="">📁 လအလိုက် အားလုံး (${db.purchases.length})</option>`;
             availableMonths.forEach(m => {
                 let count = db.purchases.filter(p => p.date && p.date.startsWith(m)).length;
-                optionsHtml += `<option value="${m}" ${currentSelectedMonth === m ? 'selected' : ''}>📁 ${m} (${count} ခု)</option>`;
+                optionsHtml += `<option value="${voucherEscape(m)}" ${currentSelectedMonth === m ? 'selected' : ''}>📁 ${voucherEscape(m)} (${count} ခု)</option>`;
             });
             monthFilter.innerHTML = optionsHtml;
         }
@@ -3174,12 +3197,12 @@
             tr.className = "hover:bg-slate-50 transition-colors";
             tr.innerHTML = `
                 <td class="p-3">
-                    <div class="font-bold text-slate-900">${p.title}</div>
-                    <div class="text-[10px] text-slate-400 font-mono">${p.date || '-'}</div>
+                    <div class="font-bold text-slate-900">${voucherEscape(p.title)}</div>
+                    <div class="text-[10px] text-slate-400 font-mono">${voucherEscape(p.date || '-')}</div>
                 </td>
                 <td class="p-3">
-                    <div class="text-slate-700 font-semibold">${p.supplier || '-'}</div>
-                    <span class="text-[10px] text-slate-500 font-semibold mt-0.5 block"><i class="fa-solid fa-wallet mr-1 text-amber-700"></i>${payM}</span>
+                    <div class="text-slate-700 font-semibold">${voucherEscape(p.supplier || '-')}</div>
+                    <span class="text-[10px] text-slate-500 font-semibold mt-0.5 block"><i class="fa-solid fa-wallet mr-1 text-amber-700"></i>${voucherEscape(payM)}</span>
                 </td>
                 <td class="p-3 text-right font-bold text-rose-600">-${Number(p.amount).toLocaleString()} Ks</td>
                 <td class="p-3 text-center">
@@ -3214,7 +3237,9 @@
         }
     }
 
+    let preorderEditTarget=null;
     function openPreorderModal() {
+        preorderEditTarget=null;
         document.getElementById('editPreorderIndex').value = '';
         document.getElementById('preCustName').value = '';
         document.getElementById('preCustPhone').value = '';
@@ -3228,8 +3253,10 @@
     }
 
     function editPreorder(index) {
+        preorderEditTarget=null;
         let p = db.preorders[index];
         if(!p)return;if(p.saleId!=null){const saleIndex=db.sales.findIndex(s=>Number(s.id)===Number(p.saleId));if(saleIndex<0){showToast('Linked sale not found.','error');return;}if(currentRole==='Admin')openSaleModal(saleIndex);return;}
+        preorderEditTarget={id:p.id,snapshot:stableJson(p)};
         document.getElementById('editPreorderIndex').value = index;
         document.getElementById('preCustName').value = p.custName || '';
         document.getElementById('preCustPhone').value = p.phone || p.custPhone || '';
@@ -3248,6 +3275,13 @@
     async function savePreorder() {
         if(!ownerWriteReady())return;
         let index = document.getElementById('editPreorderIndex').value;
+        if(index!==''){
+            const matches=db.preorders.map((r,i)=>r.id===preorderEditTarget?.id?i:-1).filter(i=>i>=0);
+            if(!preorderEditTarget||matches.length!==1||stableJson(db.preorders[matches[0]])!==preorderEditTarget.snapshot){
+                showToast('Delivery changed while form was open. Close and reopen, then verify.','error');return;
+            }
+            index=String(matches[0]);
+        }
         if(index!==''&&db.preorders[index]?.saleId!=null){showToast('Edit linked delivery through Sales.','error');return;}
         let custName = document.getElementById('preCustName').value.trim();
         let phone = document.getElementById('preCustPhone').value.trim();
@@ -3262,7 +3296,8 @@
         }
 
         let preorderObj = {
-            id: index === '' ? Date.now() : db.preorders[index].id,
+            ...(index === '' ? {} : db.preorders[index]),
+            id: index === '' ? SanMawCore.nextRecordId(db) : db.preorders[index].id,
             custName,
             phone,
             where,
@@ -3403,8 +3438,8 @@
             div.innerHTML = `
                 <div class="flex justify-between items-start">
                     <div>
-                        <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm">${p.custName} (${p.phone || p.custPhone || '-'})</h4>
-                        <p class="text-slate-600 dark:text-slate-300 font-medium">${p.where || p.location || '-'} | ${p.note || p.itemDesc || '-'}</p>
+                        <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm">${voucherEscape(p.custName)} (${voucherEscape(p.phone || p.custPhone || '-')})</h4>
+                        <p class="text-slate-600 dark:text-slate-300 font-medium">${voucherEscape(p.where || p.location || '-')} | ${voucherEscape(p.note || p.itemDesc || '-')}</p>
                     </div>
                     <div class="flex items-center space-x-2">
                         <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-800">Deli Delivered</span>
@@ -3414,8 +3449,8 @@
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-[11px] pt-1 text-slate-500 dark:text-slate-400">
-                    <div>နေ့ရက်: <strong class="text-slate-800 dark:text-slate-200">${p.day || '-'}</strong></div>
-                    <div>ရက်စွဲ: <strong class="text-amber-800 dark:text-amber-300 font-mono">${p.pickupDate || p.date || '-'}</strong></div>
+                    <div>နေ့ရက်: <strong class="text-slate-800 dark:text-slate-200">${voucherEscape(p.day || '-')}</strong></div>
+                    <div>ရက်စွဲ: <strong class="text-amber-800 dark:text-amber-300 font-mono">${voucherEscape(p.pickupDate || p.date || '-')}</strong></div>
                 </div>
             `;
             if(p.saleId!=null){const b=div.querySelector('button[onclick^="deleteCompletedPreorder("]');if(b){b.disabled=true;b.title='Linked sale receipt history protected';}}
@@ -3499,11 +3534,11 @@
                 <div class="flex justify-between items-start">
                     <div>
                         <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm flex items-center">
-                            <i class="fa-solid fa-user text-amber-700 dark:text-amber-400 mr-1.5 text-xs"></i>${p.custName}
+                            <i class="fa-solid fa-user text-amber-700 dark:text-amber-400 mr-1.5 text-xs"></i>${voucherEscape(p.custName)}
                         </h4>
                         <p class="text-xs text-slate-600 dark:text-slate-300 font-semibold mt-0.5 flex items-center">
                             <i class="fa-solid fa-phone text-emerald-600 mr-1 text-[10px]"></i>
-                            <a href="tel:${p.phone || p.custPhone || ''}" class="hover:underline font-mono">${p.phone || p.custPhone || '-'}</a>
+                            <a href="tel:${voucherEscape(String(p.phone || p.custPhone || '').replace(/[^+0-9]/g,''))}" class="hover:underline font-mono">${voucherEscape(p.phone || p.custPhone || '-')}</a>
                         </p>
                     </div>
                     <div class="flex flex-col items-end gap-1">
@@ -3516,19 +3551,19 @@
                 <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-700">
                     <div>
                         <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Which Day (နေ့ရက်):</span>
-                        <strong class="text-amber-900 dark:text-amber-300">${p.day || '-'}</strong>
+                        <strong class="text-amber-900 dark:text-amber-300">${voucherEscape(p.day || '-')}</strong>
                     </div>
                     <div>
                         <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Which Date (ရက်စွဲ):</span>
-                        <strong class="text-slate-800 dark:text-slate-200 font-mono">${p.pickupDate || p.date || '-'}</strong>
+                        <strong class="text-slate-800 dark:text-slate-200 font-mono">${voucherEscape(p.pickupDate || p.date || '-')}</strong>
                     </div>
                     <div class="col-span-2">
                         <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Where (ပို့ရမည့်နေရာ):</span>
-                        <strong class="text-slate-800 dark:text-slate-200">${p.where || p.location || p.custAddress || '-'}</strong>
+                        <strong class="text-slate-800 dark:text-slate-200">${voucherEscape(p.where || p.location || p.custAddress || '-')}</strong>
                     </div>
                     <div class="col-span-2 border-t border-slate-200/60 dark:border-slate-700/60 pt-1.5 mt-0.5">
                         <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Note (မှတ်ချက်):</span>
-                        <p class="text-slate-700 dark:text-slate-300 font-medium text-[11px]">${p.note || p.itemDesc || '-'}</p>
+                        <p class="text-slate-700 dark:text-slate-300 font-medium text-[11px]">${voucherEscape(p.note || p.itemDesc || '-')}</p>
                     </div>
                 </div>
 
@@ -3604,10 +3639,10 @@
             let tr = document.createElement('tr');
             tr.className = "hover:bg-slate-50 transition-colors";
             tr.innerHTML = `
-                <td class="p-3 font-bold text-slate-900">${sup.name}</td>
-                <td class="p-3 text-slate-700 font-mono">${sup.phone}</td>
+                <td class="p-3 font-bold text-slate-900">${voucherEscape(sup.name)}</td>
+                <td class="p-3 text-slate-700 font-mono">${voucherEscape(sup.phone)}</td>
                 <td class="p-3 text-center">
-                    <a href="tel:${sup.phone}" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center space-x-1 shadow-sm transition">
+                    <a href="tel:${voucherEscape(String(sup.phone||'').replace(/[^+0-9]/g,''))}" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center space-x-1 shadow-sm transition">
                         <i class="fa-solid fa-phone"></i> <span>ခေါ်ဆိုမည်</span>
                     </a>
                 </td>
@@ -3673,8 +3708,8 @@
             card.innerHTML = `
                 <div class="flex justify-between items-start">
                     <div>
-                        <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm">${w.name}</h4>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">${w.role || 'Staff / Carpenter'}</p>
+                        <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm">${voucherEscape(w.name)}</h4>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">${voucherEscape(w.role || 'Staff / Carpenter')}</p>
                     </div>
                     <div class="flex items-center space-x-1">
                         <button onclick="setAttendance(${idx}, '${targetDate}', 'present')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${status === 'present' ? 'bg-emerald-600 text-white shadow' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">တက်</button>
@@ -3716,9 +3751,9 @@
             card.className = "bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3";
             card.innerHTML = `
                 <div>
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200">${app.actionType}</span>
-                    <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm mt-1">${app.detail}</h4>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Customer / Target: ${app.custName || '-'}</p>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200">${voucherEscape(app.actionType)}</span>
+                    <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm mt-1">${voucherEscape(app.detail)}</h4>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Customer / Target: ${voucherEscape(app.custName || '-')}</p>
                 </div>
                 <div class="flex items-center space-x-2 w-full sm:w-auto">
                     <button onclick="approveAction(${idx})" class="flex-1 sm:flex-initial px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition">ခွင့်ပြုမည် (Approve)</button>
@@ -3845,7 +3880,7 @@
             // ရှာရမည့် စာသားနှင့် ကိုက်ညီမှု ရှိမရှိ စစ်ဆေးခြင်း
             let match = name.includes(keyword) || sku.includes(keyword);
             if (match) {
-                html += `<option value="${idx}">${st.name} (SKU: ${st.sku} | လက်ကျန်: ${st.qty} | ဈေး: ${Number(st.salePrice).toLocaleString()} Ks)</option>`;
+                html += `<option value="${idx}">${voucherEscape(st.name)} (SKU: ${voucherEscape(st.sku)} | လက်ကျန်: ${voucherEscape(st.qty)} | ဈေး: ${Number(st.salePrice).toLocaleString()} Ks)</option>`;
             }
         });
         select.innerHTML = html;
