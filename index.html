@@ -3,37 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.27)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.28)</title>
+    <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#172e2c">
-    <meta name="application-name" content="စန်းမော် POS">
-
-    <!-- Auto PWA Dynamic Manifest Injector (Full-Screen Fix) -->
-    <script>
-        (function() {
-            const manifest = {
-                "name": "စန်းမော် ပရိဘောဂ POS",
-                "short_name": "SanMaw POS",
-                "start_url": window.location.href,
-                "display": "standalone",
-                "background_color": "#172e2c",
-                "theme_color": "#172e2c",
-                "icons": [{
-                    "src": "https://cdn-icons-png.flaticon.com/512/2603/2603741.png",
-                    "sizes": "192x192",
-                    "type": "image/png"
-                }]
-            };
-            const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
-            const manifestURL = URL.createObjectURL(blob);
-            const link = document.createElement('link');
-            link.rel = 'manifest';
-            link.href = manifestURL;
-            document.head.appendChild(link);
-        })();
-    </script>
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="San Maw POS">
+    <meta name="theme-color" content="#f7f6f2">
+    <meta name="application-name" content="San Maw POS">
+    <link rel="apple-touch-icon" sizes="180x180" href="/sanmaw-icon-180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/sanmaw-icon-192.png">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -125,7 +104,7 @@
     </style>
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
-<link rel="stylesheet" href="pos-premium-ui.css?v=3.4.27">
+<link rel="stylesheet" href="pos-premium-ui.css?v=3.4.28">
 </head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
@@ -134,7 +113,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.27)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.28)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">

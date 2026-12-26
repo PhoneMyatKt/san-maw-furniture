@@ -328,3 +328,24 @@ body.pos-ops-shell #login{border-top:4px solid var(--atelier-brass);border-radiu
 .dark .opening-cash-panel .opening-cash-date,.dark .opening-cash-status,.dark .opening-cash-panel small,.dark .opening-cash-panel details{color:#c0d4cb}
 .dark .opening-cash-expected{background:#28483c}
 @media(max-width:520px){.opening-cash-actions input{flex-basis:100%;width:100%;max-width:100%}.opening-cash-actions button{flex:1 1 auto}.opening-cash-panel{padding:.65rem}}
+
+/* Installed Home Screen app: protect GM/Staff content from iPhone safe areas.
+   Admin keeps its normal, non-edge-to-edge viewport. No auth or ledger changes. */
+@media (display-mode: standalone) {
+  body.pos-ops-shell header { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+}
+@media (display-mode: standalone) and (max-width: 899px) {
+  body.pos-ops-shell header {
+    padding-left: max(11px, env(safe-area-inset-left, 0px));
+    padding-right: max(11px, env(safe-area-inset-right, 0px));
+  }
+  body.pos-ops-shell main {
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  }
+  body.pos-ops-shell .mobile-bottom {
+    padding-left: max(7px, env(safe-area-inset-left, 0px));
+    padding-right: max(7px, env(safe-area-inset-right, 0px));
+  }
+}
