@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
     function roleIs(name) {
-      return signed() && exists(/databases/$(database)/documents/sanmaw_roles/$(request.auth.uid)) && get(/databases/$(database)/documents/sanmaw_roles/$(request.auth.uid)).data.role == name;
+      return signed() && get(/databases/$(database)/documents/sanmaw_roles/$(request.auth.uid)).data.role == name;
     }
     function freshMonth() { return signed() && request.auth.token.auth_time is int && request.time < timestamp.value(request.auth.token.auth_time * 1000) + duration.value(30,'d'); }
     function admin() { return roleIs('admin') && freshMonth(); }
@@ -217,13 +217,149 @@ service cloud.firestore {
         protectedLedgerList('purchases') && protectedLedgerList('suppliers') &&
         protectedLedgerList('workers') && protectedLedgerList('approvals');
     }
+    // Manager-only custom order workflow. The canonical order, audit chain,
+    // booked sale, delivery and their witnesses change atomically in one doc.
+    function coOld(k) { return resource.data.get(k,[]); }
+    function coNew(k) { return request.resource.data.get(k,[]); }
+    function coId(x) { return x is string && x.matches('^[A-Za-z0-9_-]{8,80}$'); }
+    function coEventDay(d) { return openingCashDate(d); }
+    function coMoney(v) { return v is int && nonneg(v); }
+    function coQuoteFields(o) {
+      return nonempty(o.custName,250) && nonempty(o.custPhone,80) && o.custPhone.matches('^[+0-9 ()-]+$') &&
+        str(o.custAddress,250) && nonempty(o.itemName,200) && nonempty(o.specification,500) &&
+        qty(o.qty) && coMoney(o.unitPrice) && positive(o.unitPrice) && o.total == o.qty*o.unitPrice && positive(o.total) &&
+        o.fulfillment in ['pickup','delivery'] && (o.fulfillment != 'delivery' || nonempty(o.custAddress,250)) && day(o.promisedDate) && o.promisedDate >= o.quoteDate;
+    }
+    function coOrder(o) {
+      return o is map && o.keys().hasOnly(['id','revision','lastActionId','history','actionIds','stage','quoteDate','statusDate','confirmedDate','postedDate','custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate','paid','receipts','advanceCount','unitCost','saleId','deliveryId']) &&
+        coQuoteFields(o) && o.postedDate == '' && o.advanceCount == 0 && o.unitCost == 0 && o.saleId == 0 && o.deliveryId == 0;
+    }
+    function coEvent(m) { return {'action':m.action,'date':m.date,'actionId':m.actionId}; }
+    function coAudit(old,o,m) {
+      return o.id == old.id && o.revision == old.revision+1 && o.revision <= 1000 && o.lastActionId == m.actionId &&
+        !old.actionIds.hasAny([m.actionId]) && o.actionIds == old.actionIds.concat([m.actionId]) &&
+        o.history == old.history.concat([coEvent(m)]);
+    }
+    function coBaseFields() {return ['revision','lastActionId','history','actionIds'];}
+    function coNoFinancialChange() {
+      return coNew('sales') == coOld('sales') && coNew('preorders') == coOld('preorders') &&
+        coNew('customSaleWitnesses') == coOld('customSaleWitnesses') && coNew('customDeliveryWitnesses') == coOld('customDeliveryWitnesses') &&
+        request.resource.data.get('lastCustomNumericId',8000000000000000) == resource.data.get('lastCustomNumericId',8000000000000000);
+    }
+    function coCreate(o,m) {
+      return coOrder(o) && m.index == coOld('customOrders').size() && m.index < 300 && coNew('customOrders') == coOld('customOrders').concat([o]) &&
+        !coOld('customOrderIds').hasAny([m.orderId]) && coNew('customOrderIds') == coOld('customOrderIds').concat([m.orderId]) &&
+        o.id == m.orderId && o.lastActionId == m.actionId && o.revision == 1 && o.history == [coEvent(m)] && o.actionIds == [m.actionId] &&
+        o.stage == 'quotation' && o.quoteDate == m.date && o.statusDate == m.date && o.confirmedDate == '' && o.paid == 0 && o.receipts == [] &&
+        coNoFinancialChange();
+    }
+    function coChangeRow(old,o,m) {
+      return coSameRows(resource.data.customOrders,request.resource.data.customOrders,m.index) &&
+        coNew('customOrderIds') == coOld('customOrderIds') && coAudit(old,o,m);
+    }
+    function coChronological(old,m) {
+      return m.date >= old.statusDate && (old.receipts.size() == 0 || m.date >= old.receipts[old.receipts.size()-1].date);
+    }
+    function coStage(old,o,m) {
+      return coChronological(old,m) && o.statusDate == m.date && coNoFinancialChange() &&
+        ((m.action == 'edit' && old.stage == 'quotation' && old.paid == 0 && coQuoteFields(o) && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['statusDate','custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate']))) ||
+         (m.action == 'confirm' && old.stage == 'quotation' && o.stage == 'confirmed' && o.confirmedDate == m.date && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate','confirmedDate']))) ||
+         (m.action == 'production' && old.stage == 'confirmed' && o.stage == 'production' && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate']))) ||
+         (m.action == 'ready' && old.stage == 'production' && o.stage == 'ready' && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate']))) ||
+         (m.action == 'cancel' && old.stage in ['quotation','confirmed','production','ready'] && old.paid == 0 && o.stage == 'cancelled' && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate']))));
+    }
+    function coInitialMethod(o) { return o.receipts.size() > 0 ? o.receipts[0].paymentType : 'Unassigned'; }
+    // Exact-key maps use explicit equality for all sale fields; deliveryDate
+    // is optional for pickup only. Firestore rules cannot merge maps.
+    function coSaleMatches(o,s,initialPaid) {
+      let expected = {'id':o.saleId,'customOrderId':o.id,'orderConfirmedDate':o.confirmedDate,'orderAdvanceCount':o.advanceCount,'stockIndex':null,
+        'items':[{'stockIndex':null,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,'cogs':o.unitCost}],
+        'custName':o.custName,'custPhone':o.custPhone,'custAddress':o.custAddress,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,
+        'total':o.total,'totalCogs':o.qty*o.unitCost,'paymentType':coInitialMethod(o),'deliveryType':'Custom Order','deposit':initialPaid,
+        'remaining':o.total-o.paid,'date':o.postedDate,'cogs':o.unitCost,'fulfillment':o.fulfillment,'payments':o.receipts};
+      return o.fulfillment == 'pickup' ? s==expected : s.diff(expected).affectedKeys().hasOnly(['deliveryDate']) && s.deliveryDate==o.promisedDate;
+    }
+    function coDelivery(o) {
+      return {'id':o.deliveryId,'saleId':o.saleId,'customOrderId':o.id,'custName':o.custName,'phone':o.custPhone,'where':o.custAddress,'pickupDate':o.promisedDate,'day':'',
+        'note':o.itemName,'itemDesc':o.itemName,'deposit':o.paid,'fullPrice':o.total,'remaining':o.total-o.paid,'isArrived':true,'isCompleted':true,
+        'completedAt':o.postedDate,'fulfillment':'delivery','deliveryType':'Custom Order','paymentType':coInitialMethod(o)};
+    }
+    function coPostDelivery(o,m) {
+      let d=coDelivery(o);let a=resource.data.preorders;let w=resource.data.customDeliveryWitnesses;
+      return o.fulfillment=='pickup'?request.resource.data.preorders==a&&request.resource.data.customDeliveryWitnesses==w:request.resource.data.preorders==a.concat([d])&&request.resource.data.customDeliveryWitnesses==w.concat([d]);
+    }
+    function coPost(old,o,m) {
+      let s = coNew('sales')[coOld('sales').size()];
+      return old.stage == 'ready' && o.stage == 'posted' && coChronological(old,m) && o.postedDate == m.date && o.statusDate == m.date &&
+        o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','postedDate','statusDate','advanceCount','unitCost','saleId','deliveryId'])) &&
+        coMoney(o.unitCost) && positive(o.unitCost) && o.unitCost*o.qty <= 1000000000000 && o.saleId is int && o.deliveryId is int && (o.fulfillment == 'delivery' ? o.deliveryId == o.saleId+1 : o.deliveryId == 0) && o.advanceCount == o.receipts.size() && o.saleId > resource.data.get('lastCustomNumericId',8000000000000000) && o.saleId < 9000000000000000 &&
+        request.resource.data.lastCustomNumericId == (o.fulfillment == 'delivery' ? o.deliveryId : o.saleId) &&
+        coSaleMatches(o,s,o.paid) && coNew('sales') == coOld('sales').concat([s]) &&
+        coNew('customSaleWitnesses') == coOld('customSaleWitnesses').concat([s]) && coPostDelivery(o,m);
+    }
+    function coSameRows(a,b,i) {
+      return i is int&&i>=0&&i<a.size()&&a.size()==b.size()&&a.removeAll([a[i]])==b.removeAll([b[i]]);
+    }
+    function coReplace(a,b,x,y){return a.size()==b.size()&&a.removeAll([x])==b.removeAll([y]);}
+    function coPayDelivery(old,o,m) {
+      let a=resource.data.preorders;let b=request.resource.data.preorders;let w=resource.data.customDeliveryWitnesses;let v=request.resource.data.customDeliveryWitnesses;
+      return o.fulfillment=='pickup'?b==a&&v==w:coPayDeliveryRow(a,b,w,v,o,m);
+    }
+    function coPayDeliveryRow(a,b,w,v,o,m) {
+      let prior=a[m.deliveryIndex];let next=b[m.deliveryIndex];let j=m.deliveryWitnessIndex;
+      return prior.id==o.deliveryId&&prior==w[j]&&next==v[j]&&coReplace(a,b,prior,next)&&coReplace(w,v,prior,next)&&next.diff(prior).affectedKeys().hasOnly(['deposit','remaining','paymentType'])&&next.deposit==o.paid&&next.remaining==o.total-o.paid&&next.paymentType==o.receipts[0].paymentType;
+    }
+    function coPostedPay(old,o,m) {
+      let a=resource.data.sales;let b=request.resource.data.sales;let w=resource.data.customSaleWitnesses;let v=request.resource.data.customSaleWitnesses;let prior=a[m.saleIndex];let s=b[m.saleIndex];
+      return prior.id==o.saleId&&prior==w[m.saleWitnessIndex]&&s==v[m.saleWitnessIndex]&&coReplace(a,b,prior,s)&&coReplace(w,v,prior,s)&&s.diff(prior).affectedKeys().hasOnly(['payments','remaining','paymentType'])&&s.payments==o.receipts&&s.remaining==o.total-o.paid&&s.paymentType==o.receipts[0].paymentType&&coPayDelivery(old,o,m)&&request.resource.data.lastCustomNumericId==resource.data.lastCustomNumericId;
+    }
+    function coPay(old,o,m) {
+      let p = o.receipts[old.receipts.size()];
+      return old.stage in ['confirmed','production','ready','posted'] && m.date >= old.confirmedDate &&
+        (old.receipts.size() == 0 || m.date >= old.receipts[old.receipts.size()-1].date) && (old.stage != 'posted' || m.date >= old.postedDate) &&
+        o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['paid','receipts'])) &&
+        p == {'date':m.date,'amount':p.amount,'paymentType':p.paymentType,'receiptId':m.actionId} && p.amount is int && p.amount>0 && pay(p.paymentType) &&
+        o.paid == old.paid+p.amount && o.paid <= old.total && o.receipts.size() <= 50 && o.receipts == old.receipts.concat([p]) &&
+        (old.stage == 'posted' ? coPostedPay(old,o,m) : coNoFinancialChange());
+    }
+    function coGate(m) {
+      return m is map&&m.keys().hasOnly(['action','orderId','index','actionId','date','saleIndex','saleWitnessIndex','deliveryIndex','deliveryWitnessIndex'])&&coId(m.orderId)&&coId(m.actionId)&&m.index is int&&m.index>=0&&m.index<request.resource.data.customOrders.size()&&coEventDay(m.date)&&request.resource.data.customOrders[m.index].id==m.orderId&&request.resource.data.keys().hasAll(resource.data.keys())&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customOrders','customOrderIds','lastCustomOrderAction','customSaleWitnesses','customDeliveryWitnesses','sales','preorders','lastCustomNumericId']);
+    }
+    function coCreateTxn(m) {return coGate(m)&&coCreate(request.resource.data.customOrders[m.index],m);}
+    function coPayTxn(m) {let old=resource.data.customOrders[m.index];let o=request.resource.data.customOrders[m.index];return coGate(m)&&coChangeRow(old,o,m)&&coPay(old,o,m);}
+    function coPostTxn(m) {let old=resource.data.customOrders[m.index];let o=request.resource.data.customOrders[m.index];return coGate(m)&&coChangeRow(old,o,m)&&coPost(old,o,m);}
+    function coStageTxn(m) {let old=resource.data.customOrders[m.index];let o=request.resource.data.customOrders[m.index];return coGate(m)&&coChangeRow(old,o,m)&&coStage(old,o,m);}
+    // Older clients can still record ordinary transactions but cannot change
+    // custom-order state or replace/remove a booked custom sale/delivery.
+    function coNormalAppend(k) {
+      let old = coOld(k); let n = coNew(k);
+      return n.size() <= old.size() || (n.size() == old.size()+1 && n == old.concat([n[n.size()-1]]) &&
+        !('customOrderId' in n[n.size()-1]) && n[n.size()-1].id < 8000000000000000);
+    }
+    function coPreserve() {
+      let a=resource.data;let b=request.resource.data;let changed=b.diff(a).affectedKeys();
+      return !changed.hasAny(['customOrders','customOrderIds','customSaleWitnesses','customDeliveryWitnesses','lastCustomOrderAction','lastCustomNumericId']) &&
+        (!changed.hasAny(['sales']) || (b.sales.hasAll(a.get('customSaleWitnesses',[])) && coNormalAppend('sales'))) &&
+        (!changed.hasAny(['preorders']) || (b.get('preorders',[]).hasAll(a.get('customDeliveryWitnesses',[])) && coNormalAppend('preorders')));
+    }
     // Source of truth includes financial data. Staff must never be able to read it.
     match /sanmaw_furniture_store/main_data {
       allow get: if manager();
       allow list: if false;
       // The initialized production ledger must never be silently recreated by a client.
       allow create: if false;
-      allow update: if (admin() && ledgerIntegrity()) || (gm() && 'lastGmDeliveryAction' in request.resource.data && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmDeliveryAction']) && validSettlement(request.resource.data.lastGmDeliveryAction)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) && request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) && request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size()) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && 'lastStockApproval' in request.resource.data && gmStockCorrection(request.resource.data.lastStockApproval)) || (gm() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && 'lastGmStockAction' in request.resource.data && gmDirectStockCorrection(request.resource.data.lastGmStockAction));
+      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='create'&&manager()&&coCreateTxn(request.resource.data.lastCustomOrderAction);
+      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='pay'&&manager()&&coPayTxn(request.resource.data.lastCustomOrderAction);
+      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='post'&&manager()&&coPostTxn(request.resource.data.lastCustomOrderAction);
+      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','') in ['edit','confirm','production','ready','cancel']&&manager()&&coStageTxn(request.resource.data.lastCustomOrderAction);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && gm() && coPreserve() && gmDirectStockCorrection(request.resource.data.lastGmStockAction);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && gm() && coPreserve() && gmStockCorrection(request.resource.data.lastStockApproval);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmDeliveryAction']) && gm() && coPreserve() && validSettlement(request.resource.data.lastGmDeliveryAction);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && gm() && coPreserve() &&
+        request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) &&
+        request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) &&
+        request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size();
+      allow update: if admin() && coPreserve() && ledgerIntegrity();
       allow delete: if false;
     }
     // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
