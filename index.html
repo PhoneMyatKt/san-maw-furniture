@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.28)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.29)</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,7 +105,7 @@
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
 <link rel="stylesheet" href="pos-premium-ui.css?v=3.4.28">
-</head>
+<link rel="stylesheet" href="custom-orders.css?v=3.4.29"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
 <!-- Splash Screen -->
@@ -113,7 +113,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.28)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.29)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -270,7 +270,7 @@
 
                 <div id="menuDropdown" class="hidden absolute right-0 mt-2 w-60 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-2.5 z-50 space-y-1">
                     <div class="px-4 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">စာမျက်နှာများ ရွေးရန်</div>
-                    <button onclick="switchTab('dashboard'); closeMenuDropdown();" class="admin-only hidden w-full menu-extra" data-admin-tab="dashboard"><i class="fa-solid fa-chart-pie"></i> Dashboard</button>
+                    <button onclick="switchTab('orders'); closeMenuDropdown();" class="admin-only hidden w-full menu-extra" data-admin-tab="orders">Custom Orders / Quotation</button><button onclick="switchTab('dashboard'); closeMenuDropdown();" class="admin-only hidden w-full menu-extra" data-admin-tab="dashboard"><i class="fa-solid fa-chart-pie"></i> Dashboard</button>
                     <button onclick="switchTab('report'); closeMenuDropdown();" class="admin-only hidden w-full menu-extra" data-admin-tab="report"><i class="fa-solid fa-chart-line"></i> Report</button>
                     <button onclick="switchTab('approval'); closeMenuDropdown();" class="admin-only hidden w-full menu-extra" data-admin-tab="approval"><i class="fa-solid fa-user-check"></i> Approvals</button>
                     <button onclick="switchTab('workers'); closeMenuDropdown();" class="admin-only hidden w-full menu-extra" data-admin-tab="workers"><i class="fa-solid fa-users"></i> Workers / Attendance</button>
@@ -299,7 +299,7 @@
 </nav>
 
 <!-- Shared professional POS navigation (Admin only after PIN verification). -->
-<aside id="adminSidebar" class="admin-only hidden" aria-label="Admin POS navigation"><div class="admin-sidebar-label">WORKSPACE</div><button type="button" data-admin-tab="dashboard" onclick="switchTab('dashboard'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 3a8 8 0 0 1 6 6h-6z"/></svg><span>Dashboard</span></button><button type="button" data-admin-tab="stock" onclick="switchTab('stock'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg><span>စတော့ / Stock</span></button><button type="button" data-admin-tab="sales" onclick="switchTab('sales'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l3 11h11l2-7H7"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>အရောင်း / Sales</span></button><button type="button" data-admin-tab="expenses" onclick="switchTab('expenses'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h4"/></svg><span>အသုံးစရိတ်</span></button><button type="button" data-admin-tab="purchases" onclick="switchTab('purchases'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l1 12H3L4 8ZM9 8V6a3 3 0 0 1 6 0v2M12 11v6m-2-2 2 2 2-2"/></svg><span>ကုန်ဝယ်</span></button><button type="button" data-admin-tab="delivery" onclick="switchTab('delivery'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="12" height="12" rx="1"/><path d="M15 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>ပို့ဆောင်မှု</span></button><button type="button" data-admin-tab="suppliers" onclick="switchTab('suppliers'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="10" cy="10" r="2"/><path d="M7 16a3 3 0 0 1 6 0m3-7h1m-1 3h1"/></svg><span>Supplier</span></button><button type="button" data-admin-tab="workers" onclick="switchTab('workers'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 6a3 3 0 0 1 0 6m2 2a4 4 0 0 1 3 4v2"/></svg><span>Workers / Attendance</span></button><button type="button" data-admin-tab="report" onclick="switchTab('report'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M7 15l5-5 3 3 5-6"/></svg><span>Financial Report</span></button><button type="button" data-admin-tab="approval" onclick="switchTab('approval'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 4V2h6v2M8 12l2 2 5-5M8 17h8"/></svg><span>Approvals</span><span id="sideApprovalCount" class="admin-nav-badge" hidden></span></button><button class="admin-quick-sale" onclick="openSaleModal()"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>New sale</span></button><div class="admin-sidebar-note"><span></span>San Maw POS<small>Admin workspace · Full access</small></div></aside>
+<aside id="adminSidebar" class="admin-only hidden" aria-label="Admin POS navigation"><div class="admin-sidebar-label">WORKSPACE</div><button type="button" data-admin-tab="dashboard" onclick="switchTab('dashboard'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 3a8 8 0 0 1 6 6h-6z"/></svg><span>Dashboard</span></button><button type="button" data-admin-tab="stock" onclick="switchTab('stock'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg><span>စတော့ / Stock</span></button><button type="button" data-admin-tab="sales" onclick="switchTab('sales'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l3 11h11l2-7H7"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>အရောင်း / Sales</span></button><button type="button" data-admin-tab="orders" onclick="switchTab('orders'); closeMenuDropdown();"><span>Custom Orders</span></button><button type="button" data-admin-tab="expenses" onclick="switchTab('expenses'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h4"/></svg><span>အသုံးစရိတ်</span></button><button type="button" data-admin-tab="purchases" onclick="switchTab('purchases'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l1 12H3L4 8ZM9 8V6a3 3 0 0 1 6 0v2M12 11v6m-2-2 2 2 2-2"/></svg><span>ကုန်ဝယ်</span></button><button type="button" data-admin-tab="delivery" onclick="switchTab('delivery'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="12" height="12" rx="1"/><path d="M15 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>ပို့ဆောင်မှု</span></button><button type="button" data-admin-tab="suppliers" onclick="switchTab('suppliers'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="10" cy="10" r="2"/><path d="M7 16a3 3 0 0 1 6 0m3-7h1m-1 3h1"/></svg><span>Supplier</span></button><button type="button" data-admin-tab="workers" onclick="switchTab('workers'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 6a3 3 0 0 1 0 6m2 2a4 4 0 0 1 3 4v2"/></svg><span>Workers / Attendance</span></button><button type="button" data-admin-tab="report" onclick="switchTab('report'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M7 15l5-5 3 3 5-6"/></svg><span>Financial Report</span></button><button type="button" data-admin-tab="approval" onclick="switchTab('approval'); closeMenuDropdown();"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 4V2h6v2M8 12l2 2 5-5M8 17h8"/></svg><span>Approvals</span><span id="sideApprovalCount" class="admin-nav-badge" hidden></span></button><button class="admin-quick-sale" onclick="openSaleModal()"><svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>New sale</span></button><div class="admin-sidebar-note"><span></span>San Maw POS<small>Admin workspace · Full access</small></div></aside>
 <!-- Main Container -->
 <main class="max-w-7xl mx-auto p-2 sm:p-4 md:p-6 w-full flex-1 space-y-3 sm:space-y-4">
     <div id="ledgerSafetyBanner" role="status" class="hidden text-xs font-semibold border border-amber-300 rounded-xl bg-amber-50 text-amber-900 p-3">Cloud data မစစ်ဆေးရသေးပါ။ Data အဟောင်းကိုသာ ပြထားပြီး အသစ်သိမ်း၍ မရသေးပါ။</div>
@@ -386,7 +386,7 @@
     </section>
 
     <!-- SALES TAB -->
-    <section id="section-sales" class="space-y-4 hidden">
+    <section id="section-orders" class="space-y-4 hidden"><div id="adminCustomOrders"></div></section><section id="section-sales" class="space-y-4 hidden">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
             <div>
                 <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100"><i class="fa-solid fa-cart-shopping mr-2 text-amber-700 dark:text-amber-400"></i>အရောင်းစာရင်း (Sales List)</h2>
@@ -503,7 +503,7 @@
                 </button>
             </div>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4" id="preorderCardContainer"></div>
+        <div id="adminCustomDelivery"></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4" id="preorderCardContainer"></div>
     </section>
 
     <!-- SUPPLIERS TAB -->
@@ -621,7 +621,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Cash received · actual receipts</span><div id="reportCashReceived" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Outstanding · all open as of cutoff</span><div id="reportOutstanding" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Legacy delivery receipts (separate)</span><div id="reportLegacyReceipts" class="font-bold">0 Ks</div></div></div><p id="reportReceiptWarning" class="text-xs font-semibold text-amber-800 hidden"></p>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Cash received · actual receipts</span><div id="reportCashReceived" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Outstanding · all open as of cutoff</span><div id="reportOutstanding" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Legacy delivery receipts (separate)</span><div id="reportLegacyReceipts" class="font-bold">0 Ks</div></div></div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="p-3 rounded-xl border"><small>Order advances received</small><strong class="block" id="reportOrderAdvanceReceipts">0 Ks</strong></div><div class="p-3 rounded-xl border"><small>Open order advances held</small><strong class="block" id="reportOrderAdvanceHeld">0 Ks</strong></div><div class="p-3 rounded-xl border"><small>Open order balance</small><strong class="block" id="reportOrderOutstanding">0 Ks</strong></div></div><p id="reportReceiptWarning" class="text-xs font-semibold text-amber-800 hidden"></p>
         <div class="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
             <h3 class="text-[11px] font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide flex items-center">
                 <i class="fa-solid fa-credit-card mr-1.5 text-amber-700 dark:text-amber-400"></i> Payment Methods အလိုက် အဝင်နှင့် အထွက်
@@ -1251,7 +1251,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="pos-core.js?v=3.4.23"></script>
+<script src="pos-core.js?v=3.4.29"></script><script src="custom-orders.js?v=3.4.29"></script><script src="custom-order-ui.js?v=3.4.29"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <script src="opening-cash.js?v=3.4.27"></script>
@@ -1314,6 +1314,7 @@
     let auth = null;
     let isCloudSynced = false;
 
+    let ownerCustomLedger=null,ownerOrders=null;
     let db = {
         stocks: [],
         sales: [],
@@ -1488,7 +1489,7 @@
         secureStockApprovalCount=0;
         document.getElementById('secureStockApprovalList')?.replaceChildren();
         if(stopFirestoreListener){stopFirestoreListener();stopFirestoreListener=null;}
-        lastOwnerSnapshot=null;lastVerifiedLedger=null;ledgerSafety('');adminSessionExpiry=0;currentRole='Staff';isCloudSynced=false;SanMawPhotos.clear();document.body.dataset.posRole='Staff';document.getElementById('adminSidebar')?.classList.add('hidden');document.getElementById('adminBottomNav')?.classList.add('hidden');
+        ownerCustomLedger=null;ownerOrders?.reset();lastOwnerSnapshot=null;lastVerifiedLedger=null;ledgerSafety('');adminSessionExpiry=0;currentRole='Staff';isCloudSynced=false;SanMawPhotos.clear();document.body.dataset.posRole='Staff';document.getElementById('adminSidebar')?.classList.add('hidden');document.getElementById('adminBottomNav')?.classList.add('hidden');
         db={stocks:[],sales:[],preorders:[],expenses:[],purchases:[],suppliers:[],workers:[],approvals:[],settings:{adminPin:'',staffPin:''}};
         updateSyncIndicator(false);renderAll();
     }
@@ -1540,7 +1541,7 @@
                 ledgerSafety('Database record missing or invalid. Data was not reset. Saves blocked; contact Admin.');
                 return;
             }
-            lastOwnerSnapshot=stableJson(cloudData);lastVerifiedLedger=lastOwnerSnapshot;
+            try{SanMawCustomOrders.validateLedger(cloudData);}catch{lastOwnerSnapshot=null;isCloudSynced=false;updateSyncIndicator(false);ledgerSafety("Custom order integrity error. Saves blocked.");return;}ownerCustomLedger=cloudData;db.customOrders=cloudData.customOrders||[];lastOwnerSnapshot=stableJson(cloudData);lastVerifiedLedger=lastOwnerSnapshot;
             for(const key of ledgerArrayKeys) db[key]=cloudData[key]||[];
             if(cloudData.settings)db.settings={...db.settings,...cloudData.settings};
             isCloudSynced=true;updateSyncIndicator(true);ledgerSafety('');renderAll();
@@ -1570,7 +1571,7 @@
             return Promise.resolve(false);
         }
         const expected = lastOwnerSnapshot;
-        const next = JSON.parse(JSON.stringify(db));
+        const next = JSON.parse(JSON.stringify(db));delete next.customOrders;
         const expectedLedger=JSON.parse(expected);
         // No normal POS operation deletes more than one existing row from any ledger list.
         if(!validateLedgerShape(next,expectedLedger)||ledgerArrayKeys.some(k=>Array.isArray(expectedLedger[k])&&expectedLedger[k].length-next[k].length>1)){
@@ -1659,6 +1660,7 @@
     }
 
     function updateRoleUI() {
+        if(currentRole!=='Admin'){ownerCustomLedger=null;db.customOrders=[];ownerOrders?.reset();document.getElementById('adminCustomDelivery')?.replaceChildren();}
         document.body.dataset.posRole=currentRole;
         document.getElementById('currentRoleDisplay').innerText = `Mode: ${currentRole} ${currentRole === 'Admin' ? '(Full Access)' : '(Restricted Access)'}`;
         const roleBtn = document.getElementById('roleToggleBtn');
@@ -1765,7 +1767,7 @@
           serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),toast:showToast,onBusy:busy=>{ownerSaveBusy=busy;},onCount:n=>{secureStockApprovalCount=n;updateApprovalBadge();}});
     }
     function switchTab(tabId) {
-        if ((tabId === 'approval' || tabId === 'workers' || tabId === 'report' || tabId === 'purchases' || tabId === 'dashboard') && currentRole !== 'Admin') {
+        if ((tabId === 'orders' || tabId === 'approval' || tabId === 'workers' || tabId === 'report' || tabId === 'purchases' || tabId === 'dashboard') && currentRole !== 'Admin') {
             showToast("ဒီ Tab သည် Admin သီးသန့်ဖြစ်ပါသည်။", "error");
             return;
         }
@@ -1779,7 +1781,7 @@
         if (targetSec) targetSec.classList.remove('hidden');
 
         const tabNames = {
-            'dashboard': 'Dashboard Summary',
+            'orders':'Custom Orders / Quotation','dashboard': 'Dashboard Summary',
             'stock': 'Stock List',
             'sales': 'Sales List',
             'expenses': 'ဆိုင်သုံးစရိတ်',
@@ -1799,7 +1801,7 @@
             const t=btn.dataset.adminTab||btn.id.replace(/^tab-/,'').replace(/-left$/,'');
             btn.setAttribute('aria-current',t===tabId?'page':'false');
         });
-        if(tabId==='dashboard')renderAdminOverview();
+        if(tabId==='dashboard')renderAdminOverview();if(tabId==='orders')renderOwnerOrders();
         closeMenuDropdown();
         if(document.body.dataset.posRole==='Admin')window.scrollTo({top:0,behavior:'instant'});
 
@@ -1868,7 +1870,7 @@
         set('adminUnitTotal',(db.stocks||[]).reduce((a,x)=>a+Number(x.qty||0),0));
         set('adminSalesTotal',(db.sales||[]).filter(x=>x.date===businessDate()).length);
         set('adminPendingTotal',(db.approvals||[]).length+secureStockApprovalCount);
-        set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length);
+        set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.readyDeliveries(ownerCustomLedger||{}).length);
     }
     // The existing tables retain their exact values; mobile cards label each visible cell.
     function labelAdminTableRows(){
@@ -1881,6 +1883,7 @@
     let adminTableQueued=false;
     const tableObserver=new MutationObserver(()=>{if(adminTableQueued)return;adminTableQueued=true;requestAnimationFrame(()=>{adminTableQueued=false;labelAdminTableRows();});});
     tableObserver.observe(document.querySelector('main'),{subtree:true,childList:true});
+    function renderOwnerOrders(){const root=document.getElementById('adminCustomOrders'),deli=document.getElementById('adminCustomDelivery');if(currentRole!=='Admin'||!ownerCustomLedger||!lastOwnerSnapshot||!isCloudSynced){ownerOrders?.reset();deli.replaceChildren();return;}ownerOrders ||= SanMawCustomOrderUI.createController({root,viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,store:()=>dbFirestore,serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),today:businessDate,lock:()=>{if(!ownerWriteReady())return false;ownerSaveBusy=true;return true;},unlock:()=>{ownerSaveBusy=false;},onRefresh:()=>{}});ownerOrders.render(ownerCustomLedger);SanMawCustomOrderUI.deliveryPanel(deli,ownerCustomLedger,null,()=>switchTab('orders'));}
     function renderAll() {
         renderStocks();
         renderSales();
@@ -1893,7 +1896,7 @@
         updateApprovalBadge();
         renderCategoryBreakdown();
         renderDashboardWorkersAttendance();
-        if (activeTab === 'report') renderReportDashboard();
+        if (activeTab === 'report') renderReportDashboard();renderOwnerOrders();
     }
 
     function renderDashboardWorkersAttendance() {
@@ -1991,9 +1994,9 @@
         if(periodFilter==='daily'){from=to=d;}
         else if(periodFilter==='weekly'){let x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));from=x.toISOString().slice(0,10);x.setUTCDate(x.getUTCDate()+6);to=x.toISOString().slice(0,10);}
         else if(periodFilter==='monthly'){const [y,n]=m.split('-').map(Number);from=m+'-01';to=new Date(Date.UTC(y,n,0)).toISOString().slice(0,10);}
-        const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:undefined);
+        const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:undefined,db.customOrders||[]);
         const fmt=v=>Number(v||0).toLocaleString()+' Ks';const show=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=fmt(v);};
-        show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);
+        show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);show('reportOrderAdvanceReceipts',fin.orderAdvanceReceipts);show('reportOrderAdvanceHeld',fin.orderAdvanceHeld);show('reportOrderOutstanding',fin.orderOutstanding);
         const cash=Number(fin.breakdown?.Cash?.inflow||0)-Number(fin.breakdown?.Cash?.outflow||0);show('cashMethodNet',cash);
         updateOwnerOpeningCash(periodFilter==='daily'&&from===to?from:null,cash,forceOpeningCash);
 
@@ -2324,6 +2327,7 @@
     }
 
     function openSaleModal(index = null) {
+        if(index!=null&&db.sales[index]?.customOrderId){showToast('Manage this sale in Custom Orders.','error');return;}
         saleFormSnapshot = saleFormFingerprint();
         if (index !== null && index !== undefined && index !== '' && !db.sales[index]) {
             saleFormSnapshot = null;
@@ -2612,7 +2616,7 @@
     let saleCollectionTarget=null;
     function openSaleCollection(mode,saleId){
         if(currentRole!=='Admin'||!ownerWriteReady())return;
-        const sale=db.sales.find(s=>Number(s.id)===Number(saleId));if(!sale){showToast('Sale changed. Reopen the list.','error');return;}
+        const sale=db.sales.find(s=>Number(s.id)===Number(saleId));if(sale?.customOrderId){showToast('Use Custom Orders to record payment.','error');return;}if(!sale){showToast('Sale changed. Reopen the list.','error');return;}
         const due=Number(sale.remaining)||0;
         if(mode==='balance'&&due<=0){showToast('Already full paid.','error');return;}
         saleCollectionTarget={mode,saleId:sale.id,fingerprint:stableJson({sales:db.sales,preorders:db.preorders})};
@@ -2724,7 +2728,7 @@
             const actions=tr.querySelector('td:last-child > div');
             if(actions&&currentRole==='Admin'){
                 actions.classList.add('flex-wrap','gap-1');
-                if(Number(s.remaining)>0){const collect=document.createElement('button');collect.type='button';collect.className='bg-emerald-600 text-white px-2.5 py-2 rounded-lg text-xs font-semibold';collect.textContent='Full Paid / ကျန်ငွေ လက်ခံပြီး';collect.onclick=()=>openSaleCollection('balance',s.id);actions.append(collect);}
+                if(s.customOrderId){for(const x of actions.querySelectorAll('button[onclick^="openSaleModal("],button[onclick^="deleteSale("]'))x.remove();const go=document.createElement('button');go.textContent='Custom Order';go.className='co-button co-secondary';go.onclick=()=>switchTab('orders');actions.append(go);}else if(Number(s.remaining)>0){const collect=document.createElement('button');collect.type='button';collect.className='bg-emerald-600 text-white px-2.5 py-2 rounded-lg text-xs font-semibold';collect.textContent='Full Paid / ကျန်ငွေ လက်ခံပြီး';collect.onclick=()=>openSaleCollection('balance',s.id);actions.append(collect);}
                 const remove=actions.querySelector('button[onclick^="deleteSale("]');if(remove&&saleHasRecordedHistory(s)){remove.disabled=true;remove.title='Receipt history protected. Use a reviewed correction, not deletion.';}
                 if(s.fulfillment){const tag=document.createElement('small');tag.className='block text-xs mt-1 text-slate-500';tag.textContent=s.fulfillment==='delivery'?'Delivery · '+(s.deliveryDate||''):'Self Pick-up';tr.cells[1].append(tag);}
                 if(rowFinance.profitProvisional){const warn=document.createElement('small');warn.textContent='COGS မပြည့်စုံ • ယာယီအမြတ်';warn.className='block text-[10px] text-amber-700';tr.cells[4].append(warn);}
@@ -2745,7 +2749,7 @@
         const remaining=remKnown?Number(s.remaining):null;
         const consistent=!f.receiptIssues&&remKnown;
         const verified=actual&&consistent&&!s.legacyPaymentDateAssumed&&!f.uncertainPaymentDates&&s.payments.every(r=>r&&knownMethods.has(r.paymentType));
-        const received=f.saleReceipts;
+        const received=f.saleReceipts+f.orderAdvanceReceipts;
         const state=!consistent?'Review payment record':verified?(remaining===0?'Full Paid':'Balance due'):(remaining===0?'Recorded Full Paid · legacy/unverified':'Recorded balance due · legacy/unverified');
         const linked=(db.preorders||[]).filter(p=>p.saleId!=null&&String(p.saleId)===String(s.id));
         const fulfillment=s.fulfillment==='pickup'?'Self Pick-up':s.fulfillment==='delivery'?(linked.length===1?(linked[0].isCompleted?'Delivery complete':'Delivery pending'):'Delivery · linked status needs review'):'Fulfillment not independently recorded';
@@ -2839,6 +2843,7 @@
     }
 
     async function deleteSale(index) {
+        if(db.sales[index]?.customOrderId){showToast('Custom order receipt history is protected.','error');return;}
         if(!ownerWriteReady())return;
         if(!db.sales[index])return;if(saleHasRecordedHistory(db.sales[index])){showToast('Receipt history protected; direct delete not allowed.','error');return;}if(!confirm('Confirm deletion of this one record?'))return;
         let s = db.sales[index];

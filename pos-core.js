@@ -16,7 +16,7 @@ function payment(x) { if(!PAYMENTS.has(x)) throw new Error('invalid-payment'); r
 function saleItems(s) { return Array.isArray(s.items) && s.items.length ? s.items : [{stockIndex:s.stockIndex??null,itemName:s.itemName||'',qty:num(s.qty)||1,unitPrice:num(s.unitPrice),cogs:num(s.cogs)}]; }
 function soldStock(db,index){
   const stock=asArray(db.stocks)[index]; if(!stock)return false;
-  return asArray(db.sales).some(s=>saleItems(s).some(i=>i.stockIndex!==null&&i.stockIndex!==undefined ? Number(i.stockIndex)===index : (i.sku&&i.sku===stock.sku)||(i.itemName&&i.itemName===stock.name)));
+  return asArray(db.sales).some(s=>!s.customOrderId&&saleItems(s).some(i=>i.stockIndex!==null&&i.stockIndex!==undefined ? Number(i.stockIndex)===index : (i.sku&&i.sku===stock.sku)||(i.itemName&&i.itemName===stock.name)));
 }
 function safeStock(s,db,index,gm=false){
   const v=pick(s,['sku','category','name','qty','salePrice','photoId',...(gm?['cogs']:[])]);
@@ -91,7 +91,7 @@ function saleReceiptView(s,total){
   if(!Array.isArray(s.payments))return {receipts:[legacyReceipt(s,total)],legacy:true};
   return {receipts:s.payments,legacy:!!s.legacyPaymentDateAssumed};
 }
-function financial(sales,expenses,purchases,deliveries,range){
+function financial(sales,expenses,purchases,deliveries,range,customOrders=[]){
   sales=asArray(sales);expenses=asArray(expenses);purchases=asArray(purchases);deliveries=asArray(deliveries);
   if(range){date(range.from);date(range.to);if(range.from>range.to)throw Error('invalid-range');}
   const within=d=>!range||validDate(d)&&d>=range.from&&d<=range.to;
@@ -103,7 +103,7 @@ function financial(sales,expenses,purchases,deliveries,range){
       const cash=Math.floor(amount/2);breakdown.Cash[column]+=cash;breakdown.Banking[column]+=amount-cash;
     }else breakdown[Object.hasOwn(breakdown,method)?method:'Unassigned'][column]+=amount;
   };
-  let revenue=0,saleReceipts=0,bookedSales=0,outstanding=0,outstandingTotal=0,cogs=0,missingCost=0,costMismatch=0,uncertainPaymentDates=0,receiptIssues=0,legacyDeliveryReceipts=0,legacyDeliveryCount=0,legacyDeliveryOutstanding=0,deliveryLinkIssues=0;
+  let revenue=0,saleReceipts=0,bookedSales=0,outstanding=0,outstandingTotal=0,cogs=0,missingCost=0,costMismatch=0,uncertainPaymentDates=0,receiptIssues=0,legacyDeliveryReceipts=0,legacyDeliveryCount=0,legacyDeliveryOutstanding=0,deliveryLinkIssues=0,orderAdvanceReceipts=0,orderAdvanceHeld=0,orderOutstanding=0;
   for(const s of sales){
     const total=saleTotal(s),booked=within(s.date);
     if(booked){
@@ -112,15 +112,15 @@ function financial(sales,expenses,purchases,deliveries,range){
     }
     const {receipts,legacy}=saleReceiptView(s,total);
     let paidAsOf=0,allPaid=0,anyReceiptInRange=false,issue=false,uncertain=false;
-    for(const p of receipts){
+    for(const [receiptIndex,p] of receipts.entries()){
       if(!p||!validMoney(p.amount)){issue=true;continue;}
       const amount=Number(p.amount);if(amount===0)continue;
       if(!validDate(p.date)){uncertain=true;issue=true;}
       if(!knownReceiptMethod(p.paymentType))issue=true;
-      if(validDate(p.date)&&validDate(s.date)&&p.date<s.date)issue=true;
+      if(validDate(p.date)&&validDate(s.date)&&p.date<s.date&&!(s.customOrderId&&receiptIndex<s.orderAdvanceCount&&validDate(s.orderConfirmedDate)&&p.date>=s.orderConfirmedDate))issue=true;
       allPaid+=amount;
       if(asOf(p.date))paidAsOf+=amount;
-      if(within(p.date)){saleReceipts+=amount;revenue+=amount;add(p.paymentType,'inflow',amount);anyReceiptInRange=true;}
+      if(within(p.date)){if(s.customOrderId&&receiptIndex<s.orderAdvanceCount)orderAdvanceReceipts+=amount;else saleReceipts+=amount;revenue+=amount;add(p.paymentType,'inflow',amount);anyReceiptInRange=true;}
     }
     if(legacy&&receipts.some(p=>validMoney(p?.amount)&&Number(p.amount)>0))uncertain=true;
     if(Array.isArray(s.payments)&&(!validMoney(s.remaining)||!equalMoney(total-allPaid,Number(s.remaining))))issue=true;
@@ -129,6 +129,21 @@ function financial(sales,expenses,purchases,deliveries,range){
     if(uncertain&&(booked||anyReceiptInRange||receipts.some(p=>!validDate(p?.date))))uncertainPaymentDates++;
     if(issue&&(booked||anyReceiptInRange||asOf(s.date)))receiptIssues++;
     if(asOf(s.date)){const unpaid=Math.max(0,total-paidAsOf);outstandingTotal+=unpaid;if(booked)outstanding+=unpaid;}
+  }
+  // Before handover, the confirmed order receipt is a cash advance, not booked sales.
+  // After handover, the SAME dated receipt is classified as an advance via the sale.
+  for(const o of asArray(customOrders)){
+    if(!['confirmed','production','ready','posted'].includes(o.stage))continue;
+    const posted=o.stage==='posted';
+    if(validDate(o.confirmedDate)&&asOf(o.confirmedDate)&&(!posted||range&&o.postedDate>range.to)){
+      const paidAsOf=asArray(o.receipts).filter(p=>validDate(p.date)&&asOf(p.date)).reduce((n,p)=>n+num(p.amount),0);
+      orderAdvanceHeld+=paidAsOf;orderOutstanding+=Math.max(0,num(o.total)-paidAsOf);
+    }
+    if(posted)continue;
+    for(const p of asArray(o.receipts)){
+      if(!p||!validMoney(p.amount)||!validDate(p.date)||!knownReceiptMethod(p.paymentType)){receiptIssues++;continue;}
+      if(within(p.date)){const a=Number(p.amount);orderAdvanceReceipts+=a;revenue+=a;add(p.paymentType,'inflow',a);}
+    }
   }
   for(const p of deliveries){
     // Linked records are fulfillment projections of sales, NEVER another receipt.
@@ -147,7 +162,7 @@ function financial(sales,expenses,purchases,deliveries,range){
   for(const e of expenses){if(!within(e.date))continue;const a=num(e.amount);expense+=a;add(e.paymentType||'Unassigned','outflow',a);}
   for(const p of purchases){if(!within(p.date))continue;const a=num(p.amount);purchase+=a;add(p.paymentType||'Unassigned','outflow',a);}
   const grossProfit=bookedSales-cogs,netProfit=grossProfit-expense;
-  return {revenue,saleReceipts,bookedSales,outstanding,outstandingTotal,cogs,grossProfit,netProfit,bookedGrossProfit:grossProfit,bookedNetProfit:netProfit,expenses:expense,purchases:purchase,netCashFlow:revenue-expense-purchase,cashNetChange:breakdown.Cash.inflow-breakdown.Cash.outflow,missingCost,profitProvisional:missingCost>0,costMismatch,uncertainPaymentDates,receiptIssues,legacyDeliveryReceipts,legacyDeliveryCount,legacyDeliveryOutstanding,deliveryLinkIssues,breakdown};
+  return {revenue,saleReceipts,orderAdvanceReceipts,orderAdvanceHeld,orderOutstanding,bookedSales,outstanding,outstandingTotal,cogs,grossProfit,netProfit,bookedGrossProfit:grossProfit,bookedNetProfit:netProfit,expenses:expense,purchases:purchase,netCashFlow:revenue-expense-purchase,cashNetChange:breakdown.Cash.inflow-breakdown.Cash.outflow,missingCost,profitProvisional:missingCost>0,costMismatch,uncertainPaymentDates,receiptIssues,legacyDeliveryReceipts,legacyDeliveryCount,legacyDeliveryOutstanding,deliveryLinkIssues,breakdown};
 }
 function linkedDelivery(db,saleId,required=false){
   const matches=asArray(db.preorders).filter(p=>p.saleId!==undefined&&p.saleId!==null&&String(p.saleId)===String(saleId));
@@ -174,6 +189,7 @@ function validatePaymentHistory(s,total,paid,receiptDate){
 function collectSaleBalance(db,role,saleId,input){
   if(!management(role))throw Error('permission-denied');
   const next=clone(db),s=findSale(next,saleId),receiptDate=date(input?.date),method=payment(input?.paymentType);
+  if(s.customOrderId)throw Error('custom-order-use-order-payment');
   date(s.date);if(receiptDate<s.date)throw Error('invalid-payment-date');
   const total=saleTotal(s);
   if(!validMoney(total)||total<=0||!validMoney(s.remaining)||Number(s.remaining)>total)throw Error('invalid-sale-balance');
@@ -199,6 +215,7 @@ function collectSaleBalance(db,role,saleId,input){
 function settleSaleDelivery(db,role,saleId,input,id){
   if(!management(role))throw Error('permission-denied');
   const rawSale=findSale(db,saleId),rawLink=linkedDelivery(db,saleId,true),receiptDate=date(input?.date);
+  if(rawSale.customOrderId)throw Error('custom-order-use-order-handover');
   date(rawSale.date);if(receiptDate<rawSale.date)throw Error('invalid-payment-date');
   if(rawSale.fulfillment!=='delivery')throw Error('invalid-linked-delivery');
   if(rawLink.isCompleted)throw Error('delivery-already-completed');
@@ -215,7 +232,7 @@ function snapshot(db, role, {from,to}) {
   const within = d => typeof d === 'string' && d>=from && d<=to;
   const gm = management(role);
   const stocks = asArray(db.stocks).map((s,index)=>safeStock(s,db,index,gm));
-  const sales = asArray(db.sales).filter(s=>within(s.date)).map(s=>({...pick(s,['id','custName','itemName','qty','total','paymentType','deliveryType','date','deposit','remaining','custPhone','custAddress','fulfillment','deliveryDate','payments','legacyPaymentDateAssumed',...(gm?['totalCogs']:[])]),items:saleItems(s).map(i=>pick(i,['itemName','qty','unitPrice',...(gm?['cogs']:[])]))}));
+  const sales = asArray(db.sales).filter(s=>within(s.date)).map(s=>({...pick(s,['id','custName','itemName','qty','total','paymentType','deliveryType','date','deposit','remaining','custPhone','custAddress','fulfillment','deliveryDate','payments','legacyPaymentDateAssumed',...(gm?['totalCogs','customOrderId','orderAdvanceCount','orderConfirmedDate']:[])]),...(!gm&&Array.isArray(s.payments)?{payments:s.payments.map(p=>pick(p,['date','amount','paymentType']))}:{}),items:saleItems(s).map(i=>pick(i,['itemName','qty','unitPrice',...(gm?['cogs']:[])]))}));
   const expenses = asArray(db.expenses).filter(e=>within(e.date)).map(e=>pick(e,['id','title','category','paymentType','amount','date']));
   const workers = asArray(db.workers).map(w=>({...pick(w,['id','name','role']),attendance:Object.fromEntries(Object.entries(w.attendance||{}).filter(([d])=>within(d)))}));
   const deliveries=asArray(db.preorders).filter(p=>within(p.pickupDate)).map(p=>pick(p,['id','custName','phone','where','pickupDate','day','note','isArrived','isCompleted','deposit','fullPrice','remaining','saleId','fulfillment','deliveryType','paymentType','completedAt']));
@@ -223,7 +240,7 @@ function snapshot(db, role, {from,to}) {
   const suppliers=asArray(db.suppliers).map(p=>pick(p,['id','name','phone']));
   const result={role,from,to,stocks,sales,expenses,workers,deliveries,purchases,suppliers};
   if(gm){
-    result.finance={...financial(asArray(db.sales),asArray(db.expenses),asArray(db.purchases),asArray(db.preorders),{from,to}),stockCostMissing:stocks.filter(s=>num(s.cogs)<=0).length};
+    result.finance={...financial(asArray(db.sales),asArray(db.expenses),asArray(db.purchases),asArray(db.preorders),{from,to},asArray(db.customOrders)),stockCostMissing:stocks.filter(s=>num(s.cogs)<=0).length};
   }
   // No raw document, unknown fields, PIN, capital, or other settings are ever returned.
   return result;
@@ -292,7 +309,7 @@ function addRecord(db, role, action, input, id) {
   return next;
 }
 function staffView(db,to){date(to);const from=new Date(Date.parse(to)-365*86400000).toISOString().slice(0,10);const v=snapshot(db,'staff',{from,to});const nextYear=new Date(Date.parse(to)+365*86400000).toISOString().slice(0,10);v.deliveries.push(...snapshot(db,'staff',{from:to,to:nextYear}).deliveries.filter(p=>p.pickupDate>to));return v;}
-function nextRecordId(db, now=Date.now()){const ids=['sales','expenses','workers','preorders','purchases','suppliers'].flatMap(k=>asArray(db[k]).map(r=>Number(r.id)).filter(Number.isSafeInteger));return ids.reduce((n,id)=>Math.max(n,id+1),now);}
+function nextRecordId(db, now=Date.now()){const ids=['sales','expenses','workers','preorders','purchases','suppliers'].flatMap(k=>asArray(db[k]).filter(r=>!r.customOrderId).map(r=>Number(r.id)).filter(Number.isSafeInteger));return ids.reduce((n,id)=>Math.max(n,id+1),now);}
 const core={snapshot,addRecord,requireRole,staffView,nextRecordId,soldStock,stockFingerprint,applyStockChange,applyDirectStockChange,financial,collectSaleBalance,settleSaleDelivery};
 if (typeof module==='object' && module.exports) module.exports=core;
 else window.SanMawCore=core;
