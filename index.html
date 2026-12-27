@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.29)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.30)</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,7 +105,7 @@
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
 <link rel="stylesheet" href="pos-premium-ui.css?v=3.4.28">
-<link rel="stylesheet" href="custom-orders.css?v=3.4.29"></head>
+<link rel="stylesheet" href="custom-orders.css?v=3.4.30"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
 <!-- Splash Screen -->
@@ -113,7 +113,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.29)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.30)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -1251,7 +1251,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="pos-core.js?v=3.4.29"></script><script src="custom-orders.js?v=3.4.29"></script><script src="custom-order-ui.js?v=3.4.29"></script>
+<script src="pos-core.js?v=3.4.30"></script><script src="custom-orders.js?v=3.4.30"></script><script src="custom-order-ui.js?v=3.4.30"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <script src="opening-cash.js?v=3.4.27"></script>
@@ -1870,7 +1870,7 @@
         set('adminUnitTotal',(db.stocks||[]).reduce((a,x)=>a+Number(x.qty||0),0));
         set('adminSalesTotal',(db.sales||[]).filter(x=>x.date===businessDate()).length);
         set('adminPendingTotal',(db.approvals||[]).length+secureStockApprovalCount);
-        set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.readyDeliveries(ownerCustomLedger||{}).length);
+        set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(ownerCustomLedger||{}).length);
     }
     // The existing tables retain their exact values; mobile cards label each visible cell.
     function labelAdminTableRows(){
@@ -1883,7 +1883,7 @@
     let adminTableQueued=false;
     const tableObserver=new MutationObserver(()=>{if(adminTableQueued)return;adminTableQueued=true;requestAnimationFrame(()=>{adminTableQueued=false;labelAdminTableRows();});});
     tableObserver.observe(document.querySelector('main'),{subtree:true,childList:true});
-    function renderOwnerOrders(){const root=document.getElementById('adminCustomOrders'),deli=document.getElementById('adminCustomDelivery');if(currentRole!=='Admin'||!ownerCustomLedger||!lastOwnerSnapshot||!isCloudSynced){ownerOrders?.reset();deli.replaceChildren();return;}ownerOrders ||= SanMawCustomOrderUI.createController({root,viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,store:()=>dbFirestore,serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),today:businessDate,lock:()=>{if(!ownerWriteReady())return false;ownerSaveBusy=true;return true;},unlock:()=>{ownerSaveBusy=false;},onRefresh:()=>{}});ownerOrders.render(ownerCustomLedger);SanMawCustomOrderUI.deliveryPanel(deli,ownerCustomLedger,null,()=>switchTab('orders'));}
+    function renderOwnerOrders(){const root=document.getElementById('adminCustomOrders'),deli=document.getElementById('adminCustomDelivery');if(currentRole!=='Admin'||!auth?.currentUser){ownerOrders?.reset();deli.replaceChildren();return;}if(!ownerCustomLedger||!lastOwnerSnapshot||!isCloudSynced)return;ownerOrders ||= SanMawCustomOrderUI.createController({root,viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,store:()=>dbFirestore,serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),today:businessDate,lock:()=>{if(!ownerWriteReady())return false;ownerSaveBusy=true;return true;},unlock:()=>{ownerSaveBusy=false;},onCommitted:(raw,base)=>{if(currentRole!=='Admin'||!auth?.currentUser)return;if(!lastOwnerSnapshot||lastOwnerSnapshot===stableJson(base)||lastOwnerSnapshot===stableJson(raw)){SanMawCustomOrderUI.deliveryPanel(deli,raw,null,()=>switchTab('orders'));const e=document.getElementById('adminDeliveryTotal');if(e)e.textContent=String((raw.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw).length);}},onRefresh:()=>{}});ownerOrders.render(ownerCustomLedger);SanMawCustomOrderUI.deliveryPanel(deli,ownerCustomLedger,null,()=>switchTab('orders'));}
     function renderAll() {
         renderStocks();
         renderSales();

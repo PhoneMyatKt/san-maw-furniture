@@ -261,7 +261,7 @@ service cloud.firestore {
       return m.date >= old.statusDate && (old.receipts.size() == 0 || m.date >= old.receipts[old.receipts.size()-1].date);
     }
     function coStage(old,o,m) {
-      return coChronological(old,m) && o.statusDate == m.date && coNoFinancialChange() &&
+      return (m.action == 'cancel' ? coChronological(old,m) : m.date >= old.statusDate) && o.statusDate == m.date && coNoFinancialChange() &&
         ((m.action == 'edit' && old.stage == 'quotation' && old.paid == 0 && coQuoteFields(o) && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['statusDate','custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate']))) ||
          (m.action == 'confirm' && old.stage == 'quotation' && o.stage == 'confirmed' && o.confirmedDate == m.date && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate','confirmedDate']))) ||
          (m.action == 'production' && old.stage == 'confirmed' && o.stage == 'production' && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate']))) ||

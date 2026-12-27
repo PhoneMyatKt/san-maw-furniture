@@ -90,7 +90,7 @@ function transition(raw,role,action,input,today,actionId,orderId,expectedRevisio
    if(old.stage!=='quotation'||old.paid!==0||date<old.statusDate)fail('quotation-locked');
    Object.assign(o,quoteFields(input,old.quoteDate),{statusDate:date});
   }else if(action==='confirm'||action==='production'||action==='ready'||action==='cancel'){
-   if(date<old.statusDate||(old.receipts.length&&date<old.receipts.at(-1).date))fail('invalid-status-date');
+   if(date<old.statusDate)fail('invalid-status-date');
    if(action==='confirm'&&old.stage==='quotation'){o.stage='confirmed';o.confirmedDate=date;}
    else if(action==='production'&&old.stage==='confirmed')o.stage='production';
    else if(action==='ready'&&old.stage==='production')o.stage='ready';
@@ -132,6 +132,7 @@ function transition(raw,role,action,input,today,actionId,orderId,expectedRevisio
 function readyDeliveries(raw,range){
  return list(raw.customOrders).filter(o=>o.stage==='ready'&&o.fulfillment==='delivery'&&(!range||o.promisedDate>=range.from&&o.promisedDate<=range.to));
 }
-const api={transition,readyDeliveries,validateLedger,saleFrom,deliveryFrom,methods,stages,RESERVED_ID};
+function scheduledDeliveries(raw,range){return list(raw.customOrders).filter(o=>['confirmed','production','ready'].includes(o.stage)&&o.fulfillment==='delivery'&&(!range||o.promisedDate>=range.from&&o.promisedDate<=range.to));}
+const api={transition,readyDeliveries,scheduledDeliveries,validateLedger,saleFrom,deliveryFrom,methods,stages,RESERVED_ID};
 if(typeof module==='object'&&module.exports)module.exports=api;else window.SanMawCustomOrders=api;
 })();

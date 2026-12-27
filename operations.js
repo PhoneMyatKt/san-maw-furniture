@@ -230,7 +230,7 @@ function render(){if(!data)return;const gm=isManager();$('finance').hidden=!gm;i
  table('expenses',[['Date','date'],['Title','title'],['Category','category'],['Amount','amount',fmt]],data.expenses);
  table('workers',[['Worker','name'],['Role','role'],['Attendance','attendance',v=>Object.entries(v||{}).map(([d,s])=>d+': '+s).join(', ')||'Not recorded']],data.workers);
  table('deliveries',[['Delivery date','pickupDate'],['Customer','custName'],['Address','where'],['Phone','phone'],['Day','day'],['Note','note'],['Payment','remaining',(v,r)=>r.saleId!=null?(Number(v||0)>0?'COD due: '+fmt(v):'Paid'):'Manual / legacy'],['Status','isCompleted',(v,r)=>v?'Completed':r.isArrived?'Arrived':'Pending'],...(gm?[['Action','saleId',(v,r)=>v!=null&&!r.isCompleted?settlementControl('complete',r):'—']]:[])],data.deliveries);
- $('gmOrdersNav').hidden=!gm;if(gm){gmOrders ||= SanMawCustomOrderUI.createController({root:$('gmCustomOrders'),viewer:()=>isManager()&&auth?.currentUser?{role:'gm',key:auth.currentUser.uid+':'+epoch}:null,store:()=>store,serverTime,today,lock:()=>!submitting&&!deliverySettlementBusy,onRefresh:async()=>{await refresh();showFields();}});gmOrders.render(data);SanMawCustomOrderUI.deliveryPanel($('gmCustomDelivery'),data,{from:data.from,to:data.to},()=>navigate('orders'));}else{gmOrders?.reset();$('gmCustomDelivery').replaceChildren();}
+ $('gmOrdersNav').hidden=!gm;if(gm){gmOrders ||= SanMawCustomOrderUI.createController({root:$('gmCustomOrders'),viewer:()=>isManager()&&auth?.currentUser?{role:'gm',key:auth.currentUser.uid+':'+epoch}:null,store:()=>store,serverTime,today,lock:()=>!submitting&&!deliverySettlementBusy,onCommitted:(raw)=>{const range=new FormData($('range')),from=range.get('from'),to=range.get('to');if(!from||!to||from>to)return;data=SanMawCore.snapshot(raw,role,{from,to});data.customOrders=raw.customOrders||[];data.openDeliveryCount=(raw.preorders||[]).filter(p=>!p.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw).length;render();showFields();const cash=Number(data.finance?.breakdown?.Cash?.inflow||0)-Number(data.finance?.breakdown?.Cash?.outflow||0);gmCash?.setDate(from===to?from:null,cash,{force:true}).catch(()=>{});},onRefresh:async()=>{await refresh();showFields();}});gmOrders.render(data);SanMawCustomOrderUI.deliveryPanel($('gmCustomDelivery'),data,{from:data.from,to:data.to},()=>navigate('orders'));}else{gmOrders?.reset();$('gmCustomDelivery').replaceChildren();}
 }
 async function refresh(){
  if(!await requireSession())return;
@@ -242,7 +242,7 @@ async function refresh(){
    SanMawCustomOrders.validateLedger(raw);data=SanMawCore.snapshot(raw,role,{from,to});data.customOrders=raw.customOrders||[];
    // The Overview represents all pending fulfillment, including overdue or future dates.
    // Keep the detailed delivery list scoped to the selected scheduled date range.
-   data.openDeliveryCount=(raw.preorders||[]).filter(p=>!p.isCompleted).length+SanMawCustomOrders.readyDeliveries(raw).length;
+   data.openDeliveryCount=(raw.preorders||[]).filter(p=>!p.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw).length;
   } else {
    const doc=await view().get({source:'server'});if(e!==epoch)return;
    if(!doc.exists)throw Error('Staff view not published. Ask the manager to refresh it.');
