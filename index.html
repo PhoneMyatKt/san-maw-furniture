@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.30)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.31)</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,7 +105,7 @@
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
 <link rel="stylesheet" href="pos-premium-ui.css?v=3.4.28">
-<link rel="stylesheet" href="custom-orders.css?v=3.4.30"></head>
+<link rel="stylesheet" href="custom-orders.css?v=3.4.31"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
 <!-- Splash Screen -->
@@ -113,7 +113,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.30)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.31)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -1251,7 +1251,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="pos-core.js?v=3.4.30"></script><script src="custom-orders.js?v=3.4.30"></script><script src="custom-order-ui.js?v=3.4.30"></script>
+<script src="pos-core.js?v=3.4.31"></script><script src="custom-orders.js?v=3.4.31"></script><script src="custom-order-ui.js?v=3.4.31"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <script src="opening-cash.js?v=3.4.27"></script>
@@ -3457,7 +3457,8 @@
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-[11px] pt-1 text-slate-500 dark:text-slate-400">
                     <div>နေ့ရက်: <strong class="text-slate-800 dark:text-slate-200">${voucherEscape(p.day || '-')}</strong></div>
-                    <div>ရက်စွဲ: <strong class="text-amber-800 dark:text-amber-300 font-mono">${voucherEscape(p.pickupDate || p.date || '-')}</strong></div>
+                    <div>Delivery due date / အပ်ရမည့်ရက်: <strong class="text-amber-800 dark:text-amber-300 font-mono">${voucherEscape(p.pickupDate || p.date || '-')}</strong></div>
+                    ${p.completedAt?`<div class="col-span-2">Actual completed date / အပ်နှံပြီးရက်: <strong>${voucherEscape(p.completedAt)}</strong></div>`:''}
                 </div>
             `;
             if(p.saleId!=null){const b=div.querySelector('button[onclick^="deleteCompletedPreorder("]');if(b){b.disabled=true;b.title='Linked sale receipt history protected';}}
@@ -3525,7 +3526,7 @@
         let activePreorders = db.preorders.filter(p => !p.isCompleted);
 
         if (activePreorders.length === 0) {
-            container.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-xs bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">Deli List စာရင်း မရှိသေးပါ။</div>`;
+            container.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-xs bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">Other pending delivery records / အခြားပို့ဆောင်ရန် စာရင်း မရှိသေးပါ။</div>`;
             return;
         }
 
