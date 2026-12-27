@@ -1,460 +1,446 @@
+// PRODUCTION CANDIDATE FOR ISOLATED REHEARSAL ONLY — DO NOT PUBLISH UNTIL CUTOVER GATES PASS.
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    function signed() { return request.auth != null; }
-    function roleIs(name) {
-      return signed() && get(/databases/$(database)/documents/sanmaw_roles/$(request.auth.uid)).data.role == name;
+ match /databases/{db}/documents {
+  function signed(){return request.auth!=null;}
+  function freshMonth(){return signed()&&request.auth.token.auth_time is int&&request.time<timestamp.value(request.auth.token.auth_time*1000)+duration.value(30,'d');}
+  function roleIs(n){return signed()&&get(/databases/$(db)/documents/sanmaw_roles/$(request.auth.uid)).data.role==n;}
+  function manager(){return admin()||roleIs('gm');}
+  function key(v){return v is string&&v.matches('^[A-Za-z0-9_-]{1,80}$');}
+  function amount(v){return v is int&&v>=0&&v<=1000000000000;}
+  function pos(v){return amount(v)&&v>0;}
+  function day(v){return v is string&&v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')&&timestamp.date(int(v[0:4]),int(v[5:7]),int(v[8:10])).day()==int(v[8:10]);}
+  function draftPath(d){return /databases/$(db)/documents/basketDrafts/$(d);}
+  function groupPath(d,g){return /databases/$(db)/documents/basketDrafts/$(d)/groups/$(g);}
+  function inventoryPath(k){return /databases/$(db)/documents/basketInventory/$(k);}
+  function deliveryPath(k){return /databases/$(db)/documents/basketDeliveries/$(k);}
+  function receiptPath(p){return /databases/$(db)/documents/basketReceipts/$(p);}
+  function ids(p,g){return p.get(g,[]);}
+  function planAll(p){return ids(p,'g0').concat(ids(p,'g1')).concat(ids(p,'g2')).concat(ids(p,'g3')).concat(ids(p,'g4')).concat(ids(p,'g5'));}
+  function planGroup(p,g){return ids(p,g) is list && ids(p,g).size()<=5&&ids(p,g).toSet().size()==ids(p,g).size();}
+  function planValid(d){
+    let p=d.plan;let a=planAll(p);
+    return p.keys().hasOnly(['g0','g1','g2','g3','g4','g5'])&&planGroup(p,'g0')&&planGroup(p,'g1')&&planGroup(p,'g2')&&planGroup(p,'g3')&&planGroup(p,'g4')&&planGroup(p,'g5')
+      &&a.size()>0&&a.size()<=(get(/databases/$(db)/documents/sanmaw_roles/$(request.auth.uid)).data.role=='admin'?30:10)&&(admin()||a.toSet().size()==a.size());
+  }
+  function validMeta(d){
+    let m=d.saleMeta;
+    return m.keys().hasOnly(['customer','phone','address','fulfillment','dueDate','paymentStatus'])&&
+      m.customer is string&&m.customer.size()<=250&&m.phone is string&&m.phone.size()<=80&&m.address is string&&m.address.size()<=250&&
+      m.paymentStatus in ['Full Paid','Deposit + COD']&&
+      ((m.fulfillment=='pickup'&&m.dueDate==''&&m.paymentStatus=='Full Paid')||
+       (m.fulfillment=='delivery'&&m.customer.size()>0&&m.phone.size()>0&&m.address.size()>0&&day(m.dueDate)&&m.dueDate>=d.date));
+  }
+  function validIntent(d){
+    return d.intent.keys().toSet()==d.plan.keys().toSet()&&
+      (!('g0' in d.plan)||d.intent.g0 is list&&d.intent.g0.size()==d.plan.g0.size())&&
+      (!('g1' in d.plan)||d.intent.g1 is list&&d.intent.g1.size()==d.plan.g1.size())&&
+      (!('g2' in d.plan)||d.intent.g2 is list&&d.intent.g2.size()==d.plan.g2.size())&&
+      (!('g3' in d.plan)||d.intent.g3 is list&&d.intent.g3.size()==d.plan.g3.size())&&
+      (!('g4' in d.plan)||d.intent.g4 is list&&d.intent.g4.size()==d.plan.g4.size())&&
+      (!('g5' in d.plan)||d.intent.g5 is list&&d.intent.g5.size()==d.plan.g5.size());
+  }
+  function draftCreate(d,k){
+    return key(k)&&d.keys().hasOnly(['actorUid','date','plan','intent','saleMeta','state','createdAt'])&&d.actorUid==request.auth.uid&&day(d.date)&&d.state=='draft'&&d.createdAt==request.time&&planValid(d)&&validMeta(d)&&validIntent(d);
+  }
+  function publicStockPath(k){return /databases/$(db)/documents/publicStock/$(k);}
+  function publicStock(s){return {'sku':s.sku,'name':s.name,'category':s.category,'qty':s.onHand-s.reserved,'salePrice':s.salePrice,'photoId':s.photoId,'hasSales':s.soldEver,'status':s.status};}
+  function verifiedPublicStock(s,k){return getAfter(publicStockPath(k)).data==publicStock(s);}
+  function staff(){return roleIs('staff')&&freshMonth();}
+  match /publicStock/{k}{
+    allow read: if manager()||staff();
+    allow create,update: if manager()&&request.resource.data==publicStock(getAfter(inventoryPath(k)).data);
+    allow delete: if false;
+  }
+  function inventoryChange(k){
+    let a=resource.data;let b=request.resource.data;let m=b.marker;
+    let g=getAfter(groupPath(m.draftId,m.groupId)).data;let l=g.items[k];let d=get(draftPath(m.draftId)).data;
+    return m.keys().hasOnly(['draftId','groupId','op'])&&key(m.draftId)&&key(m.groupId)&&b.diff(a).affectedKeys().hasOnly(['onHand','reserved','marker','soldEver','readVersion'])&&b.readVersion==a.get('readVersion',0)+1
+      &&a.status=='active'&&l.itemName==a.name&&l.sku==a.sku&&l.idx is int&&g.itemIds[l.idx]==k&&pos(l.qty)&&l.unitCogs==a.unitCogs&&pos(l.unitPrice)
+      &&d.intent[m.groupId][l.idx]=={'stockId':k,'qty':l.qty,'unitPrice':l.unitPrice}&&g.amounts[l.idx]==l.qty*l.unitPrice&&g.costs[l.idx]==l.qty*l.unitCogs&&b.reserved>=0&&b.onHand>=b.reserved
+      &&((m.op=='reserve'&&!exists(groupPath(m.draftId,m.groupId))&&g.state=='reserved'&&b.soldEver==a.soldEver&&b.onHand==a.onHand&&b.reserved==a.reserved+l.qty)
+        ||(m.op=='settle'&&get(groupPath(m.draftId,m.groupId)).data.state=='reserved'&&g.state=='settled'&&b.soldEver==true&&b.onHand==a.onHand-l.qty&&b.reserved==a.reserved-l.qty)
+        ||(m.op=='release'&&get(groupPath(m.draftId,m.groupId)).data.state=='reserved'&&g.state=='released'&&b.soldEver==a.soldEver&&b.onHand==a.onHand&&b.reserved==a.reserved-l.qty));
+  }
+  // Immutable, linked stock adjustment history. Reserved stock cannot be altered.
+  function stockAuditPath(id){return /databases/$(db)/documents/stockChanges/$(id);}
+  function skuPath(k){return /databases/$(db)/documents/stockSkuKeys/$(k);}
+  function photoPath(id){return /databases/$(db)/documents/sanmaw_stock_photos/$(id);}
+  function photoLinked(s,k){return s.photoId==''||getAfter(photoPath(s.photoId)).data.stockId==k;}
+  function photoShape(p,id){
+    let s=getAfter(inventoryPath(p.stockId)).data;
+    return key(id)&&p.keys().hasOnly(['stockId','jpeg','updatedAt'])&&key(p.stockId)&&p.jpeg is string&&p.jpeg.size()>=8&&p.jpeg.size()<=60000&&p.jpeg.matches('^[A-Za-z0-9+/]+={0,2}$')&&
+      p.updatedAt==request.time&&s.status=='active'&&s.photoId==id;
+  }
+  match /sanmaw_stock_photos/{id}{
+    allow get: if manager()||(staff()&&get(publicStockPath(resource.data.stockId)).data.status=='active'&&get(publicStockPath(resource.data.stockId)).data.photoId==id);
+    allow list: if false;
+    allow create: if manager()&&photoShape(request.resource.data,id);
+    allow update: if false; // immutable photo ID; replacement creates a new ID
+    allow delete: if false;
+  }
+  function stockSnapshot(s){
+    return {'sku':s.sku,'skuKey':s.skuKey,'name':s.name,'category':s.category,'salePrice':s.salePrice,'unitCogs':s.unitCogs,'onHand':s.onHand,'photoId':s.photoId,'status':s.status,'revision':s.revision,'soldEver':s.soldEver};
+  }
+  function stockShape(s){
+    return s.keys().hasOnly(['sku','skuKey','name','category','salePrice','unitCogs','onHand','photoId','status','revision','soldEver','reserved','marker','lastChangeId','readVersion'])&&
+      s.sku is string&&s.sku.size()>0&&s.sku.size()<=80&&s.skuKey==s.sku.lower()&&s.skuKey.matches('^[^/]+$')&&
+      s.name is string&&s.name.size()>0&&s.name.size()<=250&&s.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General']&&
+      pos(s.salePrice)&&amount(s.unitCogs)&&amount(s.onHand)&&s.photoId is string&&(s.photoId==''||key(s.photoId))&&
+      s.status in ['active','archived']&&pos(s.revision)&&s.soldEver is bool&&amount(s.reserved)&&s.reserved<=s.onHand&&key(s.lastChangeId)&&pos(s.readVersion);
+  }
+  function hasClaim(s,k){return getAfter(skuPath(s.skuKey)).data.stockId==k;}
+  function stockEvent(s,k,op,before){
+    let a=getAfter(stockAuditPath(s.lastChangeId)).data;
+    return !exists(stockAuditPath(s.lastChangeId))&&a.stockId==k&&a.op==op&&a.before==before&&a.after==stockSnapshot(s)&&a.actorUid==request.auth.uid&&a.createdAt==request.time;
+  }
+  function newStock(s,k){return key(k)&&stockShape(s)&&s.status=='active'&&s.reserved==0&&s.soldEver==false&&s.revision==1&&s.readVersion==1&&s.marker=={}&&hasClaim(s,k)&&photoLinked(s,k)&&stockEvent(s,k,'create',null);}
+  function adjustStock(s,k){
+    let a=resource.data;let event=getAfter(stockAuditPath(s.lastChangeId)).data;let op=event.op;
+    return stockShape(s)&&a.status=='active'&&a.reserved==0&&s.reserved==0&&s.soldEver==a.soldEver&&s.marker==a.marker&&s.revision==a.revision+1&&s.readVersion==a.get('readVersion',0)+1&&s.lastChangeId!=a.lastChangeId&&
+      ((op=='edit'&&s.status=='active'&&hasClaim(s,k)&&photoLinked(s,k))||
+       (op=='restock'&&s.status=='active'&&s.onHand>a.onHand&&s.diff(a).affectedKeys().hasOnly(['onHand','revision','lastChangeId','readVersion'])&&hasClaim(s,k))||
+       (op=='archive'&&a.soldEver==false&&s.status=='archived'&&s.diff(a).affectedKeys().hasOnly(['status','revision','lastChangeId','readVersion'])))&&
+      stockEvent(s,k,op,stockSnapshot(a));
+  }
+  match /basketInventory/{k}{
+    allow read: if manager();
+    allow create: if manager()&&newStock(request.resource.data,k)&&verifiedPublicStock(request.resource.data,k);
+    allow update: if manager()&&verifiedPublicStock(request.resource.data,k)&&(request.resource.data.lastChangeId!=resource.data.lastChangeId?adjustStock(request.resource.data,k):inventoryChange(k));
+    allow delete: if false;
+  }
+  function stockAuditValid(a,id){
+    let s=getAfter(inventoryPath(a.stockId)).data;
+    return key(id)&&a.keys().hasOnly(['stockId','op','before','after','reason','actorUid','createdAt'])&&key(a.stockId)&&
+      a.op in ['create','edit','restock','archive']&&a.reason is string&&a.reason.size()>0&&a.reason.size()<=250&&a.actorUid==request.auth.uid&&a.createdAt==request.time&&
+      s.lastChangeId==id&&a.after==stockSnapshot(s)&&
+      ((a.op=='create'&&!exists(inventoryPath(a.stockId))&&a.before==null)||
+       (a.op!='create'&&exists(inventoryPath(a.stockId))&&a.before==stockSnapshot(get(inventoryPath(a.stockId)).data)&&get(inventoryPath(a.stockId)).data.lastChangeId!=id));
+  }
+  match /stockChanges/{id}{allow read: if manager();allow create: if manager()&&stockAuditValid(request.resource.data,id);allow update,delete: if false;}
+  function claimValid(s,k){
+    let a=getAfter(inventoryPath(s.stockId)).data;
+    return s.keys().hasOnly(['stockId'])&&key(s.stockId)&&a.skuKey==k&&a.status=='active';
+  }
+  function staleClaim(k){
+    let a=getAfter(inventoryPath(resource.data.stockId)).data;
+    return a.status=='archived'||a.skuKey!=k;
+  }
+  match /stockSkuKeys/{k}{allow read: if manager();allow create: if manager()&&claimValid(request.resource.data,k);allow update: if manager()&&staleClaim(k)&&claimValid(request.resource.data,k);allow delete: if false;}
+  function sumFive(v){let n=v.size();return v[0]+(n>1?v[1]:0)+(n>2?v[2]:0)+(n>3?v[3]:0)+(n>4?v[4]:0);}
+  function manualProof(k,i,d,g,op){
+    let row=getAfter(groupPath(d,g)).data;let l=row.items[k];let intent=get(draftPath(d)).data.intent[g][i];
+    return l.get('manual',false)==true&&intent=={'stockId':k,'qty':l.qty,'unitPrice':l.unitPrice,'manual':true,'itemName':l.itemName}&&l.idx==i&&pos(l.qty)&&pos(l.unitPrice)&&l.unitCogs==0&&l.sku==''&&requestText(l.itemName,250,true)&&row.amounts[i]==l.qty*l.unitPrice&&row.costs[i]==0&&(op!='reserve'||admin());
+  }
+  function oneStockProof(k,i,d,g,op){
+    let row=getAfter(groupPath(d,g)).data;
+    return row.items[k].get('manual',false)==true?manualProof(k,i,d,g,op):getAfter(inventoryPath(k)).data.marker=={'draftId':d,'groupId':g,'op':op};
+  }
+  function stockProof(ids,i,d,g,op){
+    return i>=ids.size()||oneStockProof(ids[i],i,d,g,op);
+  }
+  function proofs(ids,d,g,op){
+    return stockProof(ids,0,d,g,op)&&stockProof(ids,1,d,g,op)&&stockProof(ids,2,d,g,op)&&stockProof(ids,3,d,g,op)&&stockProof(ids,4,d,g,op);
+  }
+  function publicSalePath(k){return /databases/$(db)/documents/publicSales/$(k);}
+  function publicGroupPath(k,g){return /databases/$(db)/documents/publicSales/$(k)/groups/$(g);}
+  function publicReceiptPath(k,p){return /databases/$(db)/documents/publicSales/$(k)/receipts/$(p);}
+  function publicDeliveryPath(k){return /databases/$(db)/documents/publicDeliveries/$(k);}
+  function publicGroups(p){
+    return (ids(p,'g0').size()>0?['g0']:[]).concat(ids(p,'g1').size()>0?['g1']:[]).concat(ids(p,'g2').size()>0?['g2']:[]).concat(ids(p,'g3').size()>0?['g3']:[]).concat(ids(p,'g4').size()>0?['g4']:[]).concat(ids(p,'g5').size()>0?['g5']:[]);
+  }
+  function publicSale(d){return {'date':d.date,'total':d.total,'received':d.received,'remaining':d.remaining,'paymentCount':d.paymentCount,'initialPaymentId':d.initialPaymentId,'lastPaymentDate':d.lastPaymentDate,'saleMeta':d.saleMeta,'groupKeys':publicGroups(d.plan)};}
+  function publicLine(l){return {'itemName':l.itemName,'sku':l.sku,'qty':l.qty,'unitPrice':l.unitPrice};}
+  function publicGroup(g){
+    let a=g.itemIds;let n=a.size();
+    return {'lines':[publicLine(g.items[a[0]])].concat(n>1?[publicLine(g.items[a[1]])]:[]).concat(n>2?[publicLine(g.items[a[2]])]:[]).concat(n>3?[publicLine(g.items[a[3]])]:[]).concat(n>4?[publicLine(g.items[a[4]])]:[])};
+  }
+  function publicReceipt(p){return {'amount':p.amount,'paymentType':p.method,'date':p.date};}
+  function publicDelivery(d){return {'saleId':d.saleId,'status':d.status,'dueDate':d.dueDate,'completedDate':d.get('completedDate','')};}
+  function verifiedPublicSale(d,k){return getAfter(publicSalePath(k)).data==publicSale(d);}
+  function verifiedPublicGroup(d,g,x){return getAfter(publicGroupPath(d,g)).data==publicGroup(x);}
+  function verifiedPublicReceipt(p,id){return getAfter(publicReceiptPath(p.draftId,id)).data==publicReceipt(p);}
+  function verifiedPublicDelivery(d,k){return getAfter(publicDeliveryPath(k)).data==publicDelivery(d);}
+  match /publicSales/{k}{
+    allow read: if manager()||staff();
+    allow create,update: if manager()&&getAfter(draftPath(k)).data.state=='posted'&&request.resource.data==publicSale(getAfter(draftPath(k)).data);
+    allow delete: if false;
+    match /groups/{g}{
+      allow read: if manager()||(staff()&&exists(publicSalePath(k)));
+      allow create: if manager()&&request.resource.data==publicGroup(getAfter(groupPath(k,g)).data);
+      allow update,delete: if false;
     }
-    function freshMonth() { return signed() && request.auth.token.auth_time is int && request.time < timestamp.value(request.auth.token.auth_time * 1000) + duration.value(30,'d'); }
-    function admin() { return roleIs('admin') && freshMonth(); }
-    function gm() { return roleIs('gm'); }
-    function manager() { return admin() || gm(); }
-    function staff() { return roleIs('staff') && freshMonth(); }
-    // Owner may intentionally use the restricted Staff UI under their own identity.
-    function submitter() { return staff() || admin(); }
-    function str(v, n) { return v is string && v.size() <= n; }
-    function nonempty(v,n) { return str(v,n) && v.size() > 0; }
-    function positive(v) { return v is number && v > 0 && v <= 1000000000000; }
-    function nonneg(v) { return v is number && v >= 0 && v <= 1000000000000; }
-    function qty(v) { return v is int && v > 0 && v <= 1000000; }
-    function day(v) { return str(v,10) && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
-    function pay(v) { return v in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']; }
-    function jpeg(v) { return v is string && v.size() >= 8 && v.size() <= 140000 && v.matches('^[A-Za-z0-9+/]+={0,2}$'); }
-    // Keep existing Staff proposal boundaries; linked delivery adds only fulfillment and date.
-    function validSaleFulfillment(p) {
-      return (!('fulfillment' in p) && !('deliveryDate' in p)) ||
-        (p.get('fulfillment','') == 'pickup' && p.deliveryType == 'Full Paid' && !('deliveryDate' in p)) ||
-        (p.get('fulfillment','') == 'delivery' && day(p.deliveryDate) && p.deliveryDate >= p.date && nonempty(p.custName,250) && nonempty(p.custAddress,250));
+    match /receipts/{id}{
+      allow read: if manager()||(staff()&&exists(publicSalePath(k)));
+      allow create: if manager()&&getAfter(receiptPath(id)).data.draftId==k&&request.resource.data==publicReceipt(getAfter(receiptPath(id)).data);
+      allow update,delete: if false;
     }
-    // Staff multi-item proposals are limited to the same public product fields
-    // as single-item proposals. Canonical ledger still requires manager approval.
-    function validSaleLine(line) {
-      // A proposal may carry only these product fields. The canonical manager
-      // transaction validates SKU, stock quantity, exact price, and full totals.
-      return line is map && line.keys().hasOnly(['sku','qty','unitPrice']) &&
-        line.keys().hasAll(['sku','qty','unitPrice']) && nonempty(line.sku,80) && positive(line.unitPrice) && qty(line.qty);
+  }
+  match /publicDeliveries/{k}{
+    allow read: if manager()||staff();
+    allow create,update: if manager()&&request.resource.data==publicDelivery(getAfter(deliveryPath(k)).data);
+    allow delete: if false;
+  }
+  function groupCreate(d,g,x){
+    let draft=get(draftPath(d)).data;
+    return draft.state=='draft'&&x.keys().hasOnly(['actorUid','itemIds','items','amounts','costs','total','cogs','state','createdAt'])
+      &&x.actorUid==request.auth.uid&&x.createdAt==request.time&&x.state=='reserved'
+      &&x.itemIds==ids(draft.plan,g)&&x.itemIds.size()>0&&x.items.keys().toSet()==x.itemIds.toSet()
+      &&x.amounts.size()==x.itemIds.size()&&x.costs.size()==x.itemIds.size()&&pos(x.total)&&amount(x.cogs)&&x.total==sumFive(x.amounts)&&x.cogs==sumFive(x.costs)
+      &&proofs(x.itemIds,d,g,'reserve')&&verifiedPublicGroup(d,g,x);
+  }
+  function groupDone(d,g){
+    let a=resource.data;let b=request.resource.data;let draft=get(draftPath(d)).data;
+    return a.state=='reserved'&&b.diff(a).affectedKeys().hasOnly(['state','processedAt'])&&b.processedAt==request.time&&
+     ((draft.state=='posted'&&b.state=='settled'&&proofs(a.itemIds,d,g,'settle'))||(draft.state=='cancelled'&&b.state=='released'&&proofs(a.itemIds,d,g,'release')));
+  }
+  function zeroGroup(){return {'state':'reserved','total':0,'cogs':0};}
+  function getGroup(d,p,g){return ids(p,g).size()==0?zeroGroup():get(groupPath(d,g)).data;}
+  function postedTotals(d,k){
+    let a=getGroup(k,d.plan,'g0');let b=getGroup(k,d.plan,'g1');let c=getGroup(k,d.plan,'g2');
+    let e=getGroup(k,d.plan,'g3');let f=getGroup(k,d.plan,'g4');let g=getGroup(k,d.plan,'g5');
+    return a.state=='reserved'&&b.state=='reserved'&&c.state=='reserved'&&e.state=='reserved'&&f.state=='reserved'&&g.state=='reserved'
+      &&d.total==a.total+b.total+c.total+e.total+f.total+g.total&&d.cogs==a.cogs+b.cogs+c.cogs+e.cogs+f.cogs+g.cogs;
+  }
+  function receiptMatches(d,k,id,delta){
+    let p=getAfter(receiptPath(id)).data;
+    return key(id)&&!exists(receiptPath(id))&&p.draftId==k&&p.amount==delta&&p.date>=d.date&&p.date==d.lastPaymentDate&&p.actorUid==request.auth.uid&&p.createdAt==request.time;
+  }
+  function scheduledDelivery(d,k){
+    let x=getAfter(deliveryPath(k)).data;
+    return !exists(deliveryPath(k))&&x.saleId==k&&x.status=='scheduled'&&x.dueDate==d.saleMeta.dueDate&&x.createdAt==request.time;
+  }
+  function post(d,k){
+    return d.diff(resource.data).affectedKeys().hasOnly(['state','total','cogs','received','remaining','paymentCount','lastPaymentId','initialPaymentId','lastPaymentDate','postedAt'])
+     &&d.state=='posted'&&verifiedPublicSale(d,k)&&d.postedAt==request.time&&pos(d.total)&&amount(d.cogs)&&postedTotals(d,k)&&amount(d.received)&&d.received<=d.total&&d.remaining==d.total-d.received
+     &&(d.saleMeta.paymentStatus=='Full Paid'?d.received==d.total:d.received<d.total)&&(d.saleMeta.fulfillment=='pickup'||scheduledDelivery(d,k))&&((d.received==0&&d.paymentCount==0&&d.lastPaymentId==''&&d.initialPaymentId==''&&d.lastPaymentDate=='')||(d.received>0&&d.paymentCount==1&&d.initialPaymentId==d.lastPaymentId&&day(d.lastPaymentDate)&&receiptMatches(d,k,d.lastPaymentId,d.received)));
+  }
+  function collect(d,k){
+    let old=resource.data;let delta=d.received-old.received;
+    return d.diff(old).affectedKeys().hasOnly(['received','remaining','paymentCount','lastPaymentId','lastPaymentDate'])&&pos(delta)&&d.received<=old.total&&d.remaining==old.total-d.received
+     &&verifiedPublicSale(d,k)&&d.paymentCount==old.paymentCount+1&&d.lastPaymentId!=old.lastPaymentId&&day(d.lastPaymentDate)&&(old.lastPaymentDate==''||d.lastPaymentDate>=old.lastPaymentDate)&&receiptMatches(d,k,d.lastPaymentId,delta);
+  }
+  function saleChangePath(k){return /databases/$(db)/documents/saleMetadataChanges/$(k);}
+  function metadataAudit(a,b,k){
+    let e=getAfter(saleChangePath(b.lastMetaChangeId)).data;
+    return b.metaRevision==a.get('metaRevision',0)+1&&key(b.lastMetaChangeId)&&!exists(saleChangePath(b.lastMetaChangeId))
+      &&e.saleId==k&&e.before==a.saleMeta&&e.after==b.saleMeta&&e.beforeRevision==a.get('metaRevision',0)&&e.afterRevision==b.metaRevision&&e.actorUid==request.auth.uid&&e.createdAt==request.time;
+  }
+  function metadataEdit(b,k){
+    let a=resource.data;
+    return admin()&&b.diff(a).affectedKeys().hasOnly(['saleMeta','metaRevision','lastMetaChangeId'])&&b.saleMeta!=a.saleMeta
+      &&b.saleMeta.diff(a.saleMeta).affectedKeys().hasOnly(['customer','phone','address','dueDate'])&&validMeta(b)&&metadataAudit(a,b,k)&&verifiedPublicSale(b,k)
+      &&(a.saleMeta.dueDate==b.saleMeta.dueDate||(get(deliveryPath(k)).data.status=='scheduled'&&getAfter(deliveryPath(k)).data.dueDate==b.saleMeta.dueDate));
+  }
+  match /saleMetadataChanges/{id}{
+    allow read: if manager();
+    allow create: if admin()&&key(id)&&request.resource.data.keys().hasOnly(['saleId','before','after','beforeRevision','afterRevision','reason','actorUid','createdAt'])
+      &&key(request.resource.data.saleId)&&request.resource.data.reason is string&&request.resource.data.reason.size()>0&&request.resource.data.reason.size()<=250
+      &&get(draftPath(request.resource.data.saleId)).data.state=='posted'&&getAfter(draftPath(request.resource.data.saleId)).data.lastMetaChangeId==id
+      &&metadataAudit(get(draftPath(request.resource.data.saleId)).data,getAfter(draftPath(request.resource.data.saleId)).data,request.resource.data.saleId);
+    allow update,delete: if false;
+  }
+  match /basketDrafts/{d}{
+    allow read: if manager();
+    allow create: if manager()&&draftCreate(request.resource.data,d);
+    allow update: if manager()&&((resource.data.state=='draft'&&((request.resource.data.state=='cancelled'&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']))||post(request.resource.data,d)))||(resource.data.state=='posted'&&(collect(request.resource.data,d)||metadataEdit(request.resource.data,d))));
+    allow delete: if false;
+    match /groups/{g}{
+      allow read: if manager();allow create: if manager()&&groupCreate(d,g,request.resource.data);allow update: if manager()&&groupDone(d,g);allow delete: if false;
     }
-    function saleLineValidAt(items,i) {
-      return i >= items.size() || validSaleLine(items[i]);
-    }
-    function validMultiSale(p) {
-      let items = p.items;
-      return items is list && items.size() >= 1 && items.size() <= 10 &&
-        p.keys().hasOnly(['items','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress','fulfillment','deliveryDate']) &&
-        saleLineValidAt(items,0) &&
-        saleLineValidAt(items,1) &&
-        saleLineValidAt(items,2) &&
-        saleLineValidAt(items,3) &&
-        saleLineValidAt(items,4) &&
-        saleLineValidAt(items,5) &&
-        saleLineValidAt(items,6) &&
-        saleLineValidAt(items,7) &&
-        saleLineValidAt(items,8) &&
-        saleLineValidAt(items,9) &&
-        multiSalePaymentValid(p);
-    }
-    function multiSalePaymentValid(p) {
-      // The exact sum/deposit and on-hand stock are checked by the canonical
-      // manager transaction with the core calculator. Proposals alone never update sales.
-      return day(p.date) && pay(p.paymentType) &&
-        p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] &&
-        nonneg(p.deposit) && (p.deliveryType != 'Full Paid' || p.deposit == 0) &&
-        str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250) &&
-        validSaleFulfillment(p) && p.get('fulfillment','') in ['pickup','delivery'] &&
-        (p.fulfillment != 'delivery' || nonempty(p.custPhone,80));
-    }
-    function payloadValid(a,p) {
-      return p is map && (a == 'sale' ? ('items' in p ? validMultiSale(p) : (p.keys().hasOnly(['sku','qty','unitPrice','date','paymentType','deliveryType','deposit','custName','custPhone','custAddress','fulfillment','deliveryDate']) && nonempty(p.sku,80) && qty(p.qty) && positive(p.unitPrice) && day(p.date) && pay(p.paymentType) && p.deliveryType in ['Full Paid','Deposit + COD','Door to Door'] && nonneg(p.deposit) && p.deposit <= p.qty*p.unitPrice && str(p.custName,250) && str(p.custPhone,80) && str(p.custAddress,250) && validSaleFulfillment(p))) : (
-        (a == 'stock' && p.keys().hasOnly(['sku','name','category','qty','salePrice','jpeg']) && (!('jpeg' in p) || jpeg(p.jpeg)) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice)) ||
-        (a == 'purchase' && p.keys().hasOnly(['title','supplier','paymentType','amount','date']) && nonempty(p.title,250) && str(p.supplier,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
-        (a == 'supplier' && p.keys().hasOnly(['name','phone']) && nonempty(p.name,250) && nonempty(p.phone,80) && p.phone.matches('^[+0-9 ()-]+$')) ||
-        (a == 'expense' && p.keys().hasOnly(['title','category','paymentType','amount','date']) && nonempty(p.title,250) && nonempty(p.category,250) && pay(p.paymentType) && positive(p.amount) && day(p.date)) ||
-        (a == 'attendance' && p.keys().hasOnly(['workerId','date','status']) && nonempty(p.workerId,80) && day(p.date) && p.status in ['present','absent','leave']) ||
-        (a == 'delivery' && p.keys().hasOnly(['custName','phone','where','pickupDate','day','note']) && nonempty(p.custName,250) && str(p.phone,80) && nonempty(p.where,250) && day(p.pickupDate) && str(p.day,250) && str(p.note,250))
-      ));
-    }
-    // Role assignment through trusted Firebase Console / IAM only. No web client can change its role.
-    match /sanmaw_roles/{uid} {
-      allow get: if signed() && request.auth.uid == uid;
-      allow list, create, update, delete: if false;
-    }
-    // GM may apply only the pending stock correction named by this atomic transaction.
-    function stockApprovalPath(id) { return /databases/$(database)/documents/sanmaw_stock_approvals/$(id); }
-    function ledgerPath() { return /databases/$(database)/documents/sanmaw_furniture_store/main_data; }
-    function matchesBefore(st,b) {
-      return st.sku == b.sku && st.name == b.name && st.category == b.category && st.qty == b.qty && st.salePrice == b.salePrice && st.get('photoId','') == b.photoId;
-    }
-    function validGmStockEdit(old, next, p, direct) {
-      return next.diff(old).affectedKeys().hasOnly(direct ? ['sku','name','category','qty','salePrice','photoId','cogs'] : ['sku','name','category','qty','salePrice','photoId']) &&
-        (!direct || next.cogs == p.cogs) &&
-        next.sku == p.sku && next.name == p.name && next.category == p.category && next.qty == p.qty && next.salePrice == p.salePrice &&
-        (('jpeg' in p && nonempty(next.get('photoId',''),80)) ||
-         (!('jpeg' in p) && ((p.get('removePhoto',false) && !('photoId' in next)) ||
-         (!p.get('removePhoto',false) && next.get('photoId','') == old.get('photoId','')))));
-    }
-    function correctionShape(marker, row, direct) {
-      let oldStocks = resource.data.stocks;
-      let newStocks = request.resource.data.stocks;
-      let oldStock = oldStocks[marker.index];
-      return matchesBefore(oldStock,row.payload.before) && oldStock.sku == row.payload.targetSku &&
-        (!direct || oldStock.get('cogs',0) == row.payload.beforeCogs) &&
-        ((row.action == 'stock_delete' && newStocks.size() == oldStocks.size()-1 && newStocks == oldStocks.removeAll([oldStock]) &&
-            request.resource.data.sales.size() == resource.data.sales.size()) ||
-         (row.action == 'stock_edit' && newStocks.size() == oldStocks.size() && validGmStockEdit(oldStock,newStocks[marker.index],row.payload,direct) &&
-            newStocks.removeAll([newStocks[marker.index]]) == oldStocks.removeAll([oldStock]) && request.resource.data.sales == resource.data.sales));
-    }
-    function gmStockCorrection(marker) {
-      let before = get(stockApprovalPath(marker.id)).data;
-      let after = getAfter(stockApprovalPath(marker.id)).data;
-      return marker.keys().hasOnly(['id','index','action']) && marker.index is int && marker.index >= 0 && marker.index < resource.data.stocks.size() &&
-        before.status == 'pending' && after.status == 'accepted' && after.processedBy == request.auth.uid && after.processedAt == request.time &&
-        before.action == marker.action && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','lastStockApproval']) &&
-        correctionShape(marker,before,false);
-    }
-    function gmApprovedLedger(entryId) {
-      let m = getAfter(ledgerPath()).data.get('lastStockApproval',{});
-      return m.get('id','') == entryId && m.get('action','') == resource.data.action &&
-        get(ledgerPath()).data.get('lastStockApproval',{}) != m;
-    }
-    // Every direct GM stock correction creates a permanent transaction-linked audit record.
-    function directStockPath(id) { return /databases/$(database)/documents/sanmaw_gm_stock_actions/$(id); }
-    function directStockPayload(a,p) {
-      return p is map && nonempty(p.targetSku,80) && stockBefore(p.before) && p.before.sku == p.targetSku && nonneg(p.beforeCogs) && (
-        (a == 'stock_delete' && p.keys().hasOnly(['targetSku','before','beforeCogs'])) ||
-        (a == 'stock_edit' && p.keys().hasOnly(['targetSku','before','beforeCogs','sku','name','category','qty','salePrice','cogs','jpeg','removePhoto']) && nonneg(p.cogs) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice) && (!('jpeg' in p) || jpeg(p.jpeg)) && (!('removePhoto' in p) || p.removePhoto is bool) && !('jpeg' in p && p.get('removePhoto',false)))
-      );
-    }
-    function gmDirectStockCorrection(marker) {
-      let r = getAfter(directStockPath(marker.id)).data;
-      return marker.keys().hasOnly(['id','index','action']) && marker.index is int && marker.index >= 0 && marker.index < resource.data.stocks.size() &&
-        !exists(directStockPath(marker.id)) && r.actorUid == request.auth.uid && r.processedAt == request.time && r.action == marker.action &&
-        directStockPayload(r.action,r.payload) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','lastGmStockAction']) &&
-        correctionShape(marker,r,true);
-    }
-    function gmDirectLedger(id) {
-      let m = getAfter(ledgerPath()).data.get('lastGmStockAction',{});
-      return m.get('id','') == id && m.get('action','') == request.resource.data.action &&
-        get(ledgerPath()).data.get('lastGmStockAction',{}) != m;
-    }
-    // Settlement permitted only for the exact sale and its linked delivery, with an immutable receipt.
-    function managerReceiptPath(id) { return /databases/$(database)/documents/sanmaw_manager_receipts/$(id); }
-    function receiptForSettlement(m) {
-      let r = getAfter(managerReceiptPath(m.requestId)).data;
-      return !exists(managerReceiptPath(m.requestId)) &&
-        r.actorUid == request.auth.uid && r.action == 'sale_delivery_settlement' &&
-        r.recordId == m.saleId && r.createdAt == request.time;
-    }
-    function oneRowOnly(oldRows,newRows,i) {
-      return i is int && i >= 0 && i < oldRows.size() &&
-        newRows.size() == oldRows.size() &&
-        oldRows.removeAll([oldRows[i]]).size() == oldRows.size()-1 &&
-        newRows.removeAll([newRows[i]]).size() == newRows.size()-1 &&
-        oldRows.removeAll([oldRows[i]]) == newRows.removeAll([newRows[i]]);
-    }
-    function receiptValue(m) { return {'date':m.date,'amount':m.amount,'paymentType':m.paymentType}; }
-    function validCollection(oldSale,nextSale,m) {
-      let received = oldSale.total - oldSale.remaining;
-      let legacyInitial = received > 0 ? [{'date':oldSale.date,'amount':received,'paymentType':oldSale.paymentType}] : [];
-      return positive(m.amount) && oldSale.remaining == m.amount && nonneg(received) &&
-        m.date >= oldSale.date && nextSale.remaining == 0 &&
-        nextSale.diff(oldSale).affectedKeys().hasOnly(['payments','remaining','legacyPaymentDateAssumed']) &&
-        (('payments' in oldSale && nextSale.payments == oldSale.payments.concat([receiptValue(m)]) &&
-            nextSale.get('legacyPaymentDateAssumed',false) == oldSale.get('legacyPaymentDateAssumed',false)) ||
-         (!('payments' in oldSale) && day(oldSale.date) && pay(oldSale.paymentType) &&
-           nextSale.payments == legacyInitial.concat([receiptValue(m)]) && nextSale.get('legacyPaymentDateAssumed',false) == true));
-    }
-    function validSettlementSale(m) {
-      let oldSales = resource.data.sales;
-      let nextSales = request.resource.data.sales;
-      let oldSale = oldSales[m.saleIndex];
-      let nextSale = nextSales[m.saleIndex];
-      return oneRowOnly(oldSales,nextSales,m.saleIndex) && oldSale.id == m.saleId && nextSale.id == m.saleId &&
-        ((m.amount > 0 && validCollection(oldSale,nextSale,m)) ||
-          (m.amount == 0 && m.operation == 'complete' && oldSale.remaining == 0 && nextSale == oldSale));
-    }
-    function validSettlementDelivery(m) {
-      let oldRows = resource.data.preorders;
-      let nextRows = request.resource.data.preorders;
-      let oldDelivery = oldRows[m.deliveryIndex];
-      let nextDelivery = nextRows[m.deliveryIndex];
-      return oneRowOnly(oldRows,nextRows,m.deliveryIndex) &&
-        oldDelivery.saleId == m.saleId && nextDelivery.saleId == m.saleId &&
-        oldDelivery.remaining == m.amount && nextDelivery.remaining == 0 &&
-        nextDelivery.deposit == oldDelivery.fullPrice &&
-        ((m.operation == 'collect' && nextDelivery.diff(oldDelivery).affectedKeys().hasOnly(['deposit','remaining']) && nextDelivery.isCompleted == oldDelivery.isCompleted) ||
-          (m.operation == 'complete' && oldDelivery.isCompleted == false && nextDelivery.isCompleted == true &&
-            nextDelivery.isArrived == true && nextDelivery.completedAt == m.date &&
-            nextDelivery.diff(oldDelivery).affectedKeys().hasOnly(['deposit','remaining','isCompleted','isArrived','completedAt'])));
-    }
-    function validSettlement(m) {
-      return m is map && m.keys().hasOnly(['requestId','saleIndex','deliveryIndex','saleId','date','paymentType','amount','operation']) &&
-        m.requestId is string && m.requestId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') &&
-        m.saleId is int && m.saleIndex is int && m.saleIndex >= 0 && m.saleIndex < resource.data.sales.size() &&
-        m.deliveryIndex is int && day(m.date) && pay(m.paymentType) && nonneg(m.amount) && m.operation in ['collect','complete'] &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sales','preorders','lastGmDeliveryAction']) &&
-        validSettlementSale(m) &&
-        ((m.deliveryIndex >= 0 && m.deliveryIndex < resource.data.preorders.size() && validSettlementDelivery(m)) ||
-          (m.deliveryIndex == -1 && m.operation == 'collect' && resource.data.sales[m.saleIndex].get('fulfillment','') != 'delivery' &&
-             request.resource.data.preorders == resource.data.preorders)) &&
-        receiptForSettlement(m);
-    }
-    function settlementReceiptMatches(id) {
-      let m = getAfter(ledgerPath()).data.get('lastGmDeliveryAction',{});
-      return m.get('requestId','') == id && m.get('saleId',-1) == request.resource.data.recordId &&
-        get(ledgerPath()).data.get('lastGmDeliveryAction',{}) != m;
-    }
-    // Guard legacy and current clients from accidental whole-ledger overwrite.
-    // One legitimate individual record deletion remains allowed per list.
-    function protectedLedgerList(key) {
-      let prior = resource.data.get(key, []);
-      let next = request.resource.data.get(key, []);
-      return prior is list && next is list && next.size() >= prior.size() - 1;
-    }
-    function ledgerIntegrity() {
-      return request.resource.data.keys().hasAll(resource.data.keys()) &&
-        protectedLedgerList('stocks') && protectedLedgerList('sales') &&
-        protectedLedgerList('expenses') && protectedLedgerList('preorders') &&
-        protectedLedgerList('purchases') && protectedLedgerList('suppliers') &&
-        protectedLedgerList('workers') && protectedLedgerList('approvals');
-    }
-    // Manager-only custom order workflow. The canonical order, audit chain,
-    // booked sale, delivery and their witnesses change atomically in one doc.
-    function coOld(k) { return resource.data.get(k,[]); }
-    function coNew(k) { return request.resource.data.get(k,[]); }
-    function coId(x) { return x is string && x.matches('^[A-Za-z0-9_-]{8,80}$'); }
-    function coEventDay(d) { return day(d) && timestamp.date(int(d[0:4]),int(d[5:7]),int(d[8:10])).day()==int(d[8:10]); }
-    function coMoney(v) { return v is int && nonneg(v); }
-    function coQuoteFields(o) {
-      return nonempty(o.custName,250) && nonempty(o.custPhone,80) && o.custPhone.matches('^[+0-9 ()-]+$') &&
-        str(o.custAddress,250) && nonempty(o.itemName,200) && nonempty(o.specification,500) &&
-        qty(o.qty) && coMoney(o.unitPrice) && positive(o.unitPrice) && o.total == o.qty*o.unitPrice && positive(o.total) &&
-        o.fulfillment in ['pickup','delivery'] && (o.fulfillment != 'delivery' || nonempty(o.custAddress,250)) && day(o.promisedDate) && o.promisedDate >= o.quoteDate;
-    }
-    function coOrder(o) {
-      return o is map && o.keys().hasOnly(['id','revision','lastActionId','history','actionIds','stage','quoteDate','statusDate','confirmedDate','postedDate','custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate','paid','receipts','advanceCount','unitCost','saleId','deliveryId']) &&
-        coQuoteFields(o) && o.postedDate == '' && o.advanceCount == 0 && o.unitCost == 0 && o.saleId == 0 && o.deliveryId == 0;
-    }
-    function coEvent(m) { return {'action':m.action,'date':m.date,'actionId':m.actionId}; }
-    function coAudit(old,o,m) {
-      return o.id == old.id && o.revision == old.revision+1 && o.revision <= 1000 && o.lastActionId == m.actionId &&
-        !old.actionIds.hasAny([m.actionId]) && o.actionIds == old.actionIds.concat([m.actionId]) &&
-        o.history == old.history.concat([coEvent(m)]);
-    }
-    function coBaseFields() {return ['revision','lastActionId','history','actionIds'];}
-    function coNoFinancialChange() {
-      return coNew('sales') == coOld('sales') && coNew('preorders') == coOld('preorders') &&
-        coNew('customSaleWitnesses') == coOld('customSaleWitnesses') && coNew('customDeliveryWitnesses') == coOld('customDeliveryWitnesses') &&
-        request.resource.data.get('lastCustomNumericId',8000000000000000) == resource.data.get('lastCustomNumericId',8000000000000000);
-    }
-    function coCreate(o,m) {
-      return coOrder(o) && m.index == coOld('customOrders').size() && m.index < 300 && coNew('customOrders') == coOld('customOrders').concat([o]) &&
-        !coOld('customOrderIds').hasAny([m.orderId]) && coNew('customOrderIds') == coOld('customOrderIds').concat([m.orderId]) &&
-        o.id == m.orderId && o.lastActionId == m.actionId && o.revision == 1 && o.history == [coEvent(m)] && o.actionIds == [m.actionId] &&
-        o.stage == 'quotation' && o.quoteDate == m.date && o.statusDate == m.date && o.confirmedDate == '' && o.paid == 0 && o.receipts == [] &&
-        coNoFinancialChange();
-    }
-    function coChangeRow(old,o,m) {
-      return coSameRows(resource.data.customOrders,request.resource.data.customOrders,m.index) &&
-        coNew('customOrderIds') == coOld('customOrderIds') && coAudit(old,o,m);
-    }
-    function coChronological(old,m) {
-      return m.date >= old.statusDate && (old.receipts.size() == 0 || m.date >= old.receipts[old.receipts.size()-1].date);
-    }
-    function coStage(old,o,m) {
-      return (m.action == 'cancel' ? coChronological(old,m) : m.date >= old.statusDate) && o.statusDate == m.date && coNoFinancialChange() &&
-        ((m.action == 'edit' && old.stage == 'quotation' && old.paid == 0 && coQuoteFields(o) && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['statusDate','custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate']))) ||
-         (m.action == 'confirm' && old.stage == 'quotation' && o.stage == 'confirmed' && o.confirmedDate == m.date && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate','confirmedDate']))) ||
-         (m.action == 'production' && old.stage == 'confirmed' && o.stage == 'production' && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate']))) ||
-         (m.action == 'ready' && old.stage == 'production' && o.stage == 'ready' && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate']))) ||
-         (m.action == 'cancel' && old.stage in ['quotation','confirmed','production','ready'] && old.paid == 0 && o.stage == 'cancelled' && o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','statusDate']))));
-    }
-    function coInitialMethod(o) { return o.receipts.size() > 0 ? o.receipts[0].paymentType : 'Unassigned'; }
-    // Exact-key maps use explicit equality for all sale fields; deliveryDate
-    // is optional for pickup only. Firestore rules cannot merge maps.
-    function coSaleMatches(o,s,initialPaid) {
-      let expected = {'id':o.saleId,'customOrderId':o.id,'orderConfirmedDate':o.confirmedDate,'orderAdvanceCount':o.advanceCount,'stockIndex':null,
-        'items':[{'stockIndex':null,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,'cogs':o.unitCost}],
-        'custName':o.custName,'custPhone':o.custPhone,'custAddress':o.custAddress,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,
-        'total':o.total,'totalCogs':o.qty*o.unitCost,'paymentType':coInitialMethod(o),'deliveryType':'Custom Order','deposit':initialPaid,
-        'remaining':o.total-o.paid,'date':o.postedDate,'cogs':o.unitCost,'fulfillment':o.fulfillment,'payments':o.receipts};
-      return o.fulfillment == 'pickup' ? s==expected : s.diff(expected).affectedKeys().hasOnly(['deliveryDate']) && s.deliveryDate==o.promisedDate;
-    }
-    function coDelivery(o) {
-      return {'id':o.deliveryId,'saleId':o.saleId,'customOrderId':o.id,'custName':o.custName,'phone':o.custPhone,'where':o.custAddress,'pickupDate':o.promisedDate,'day':'',
-        'note':o.itemName,'itemDesc':o.itemName,'deposit':o.paid,'fullPrice':o.total,'remaining':o.total-o.paid,'isArrived':true,'isCompleted':true,
-        'completedAt':o.postedDate,'fulfillment':'delivery','deliveryType':'Custom Order','paymentType':coInitialMethod(o)};
-    }
-    function coPostDelivery(o,m) {
-      let d=coDelivery(o);let a=resource.data.preorders;let w=resource.data.customDeliveryWitnesses;
-      return o.fulfillment=='pickup'?request.resource.data.preorders==a&&request.resource.data.customDeliveryWitnesses==w:request.resource.data.preorders==a.concat([d])&&request.resource.data.customDeliveryWitnesses==w.concat([d]);
-    }
-    function coPost(old,o,m) {
-      let s = coNew('sales')[coOld('sales').size()];
-      return old.stage == 'ready' && o.stage == 'posted' && coChronological(old,m) && o.postedDate == m.date && o.statusDate == m.date &&
-        o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['stage','postedDate','statusDate','advanceCount','unitCost','saleId','deliveryId'])) &&
-        coMoney(o.unitCost) && positive(o.unitCost) && o.unitCost*o.qty <= 1000000000000 && o.saleId is int && o.deliveryId is int && (o.fulfillment == 'delivery' ? o.deliveryId == o.saleId+1 : o.deliveryId == 0) && o.advanceCount == o.receipts.size() && o.saleId > resource.data.get('lastCustomNumericId',8000000000000000) && o.saleId < 9000000000000000 &&
-        request.resource.data.lastCustomNumericId == (o.fulfillment == 'delivery' ? o.deliveryId : o.saleId) &&
-        coSaleMatches(o,s,o.paid) && coNew('sales') == coOld('sales').concat([s]) &&
-        coNew('customSaleWitnesses') == coOld('customSaleWitnesses').concat([s]) && coPostDelivery(o,m);
-    }
-    function coSameRows(a,b,i) {
-      return i is int&&i>=0&&i<a.size()&&a.size()==b.size()&&a.removeAll([a[i]])==b.removeAll([b[i]]);
-    }
-    function coReplace(a,b,x,y){return a.size()==b.size()&&a.removeAll([x])==b.removeAll([y]);}
-    function coPayDelivery(old,o,m) {
-      let a=resource.data.preorders;let b=request.resource.data.preorders;let w=resource.data.customDeliveryWitnesses;let v=request.resource.data.customDeliveryWitnesses;
-      return o.fulfillment=='pickup'?b==a&&v==w:coPayDeliveryRow(a,b,w,v,o,m);
-    }
-    function coPayDeliveryRow(a,b,w,v,o,m) {
-      let prior=a[m.deliveryIndex];let next=b[m.deliveryIndex];let j=m.deliveryWitnessIndex;
-      return prior.id==o.deliveryId&&prior==w[j]&&next==v[j]&&coReplace(a,b,prior,next)&&coReplace(w,v,prior,next)&&next.diff(prior).affectedKeys().hasOnly(['deposit','remaining','paymentType'])&&next.deposit==o.paid&&next.remaining==o.total-o.paid&&next.paymentType==o.receipts[0].paymentType;
-    }
-    function coPostedPay(old,o,m) {
-      let a=resource.data.sales;let b=request.resource.data.sales;let w=resource.data.customSaleWitnesses;let v=request.resource.data.customSaleWitnesses;let prior=a[m.saleIndex];let s=b[m.saleIndex];
-      return prior.id==o.saleId&&prior==w[m.saleWitnessIndex]&&s==v[m.saleWitnessIndex]&&coReplace(a,b,prior,s)&&coReplace(w,v,prior,s)&&s.diff(prior).affectedKeys().hasOnly(['payments','remaining','paymentType'])&&s.payments==o.receipts&&s.remaining==o.total-o.paid&&s.paymentType==o.receipts[0].paymentType&&coPayDelivery(old,o,m)&&request.resource.data.lastCustomNumericId==resource.data.lastCustomNumericId;
-    }
-    function coPay(old,o,m) {
-      let p = o.receipts[old.receipts.size()];
-      return old.stage in ['confirmed','production','ready','posted'] && m.date >= old.confirmedDate &&
-        (old.receipts.size() == 0 || m.date >= old.receipts[old.receipts.size()-1].date) && (old.stage != 'posted' || m.date >= old.postedDate) &&
-        o.diff(old).affectedKeys().hasOnly(coBaseFields().concat(['paid','receipts'])) &&
-        p == {'date':m.date,'amount':p.amount,'paymentType':p.paymentType,'receiptId':m.actionId} && p.amount is int && p.amount>0 && pay(p.paymentType) &&
-        o.paid == old.paid+p.amount && o.paid <= old.total && o.receipts.size() <= 50 && o.receipts == old.receipts.concat([p]) &&
-        (old.stage == 'posted' ? coPostedPay(old,o,m) : coNoFinancialChange());
-    }
-    function coGate(m) {
-      return m is map&&m.keys().hasOnly(['action','orderId','index','actionId','date','saleIndex','saleWitnessIndex','deliveryIndex','deliveryWitnessIndex'])&&coId(m.orderId)&&coId(m.actionId)&&m.index is int&&m.index>=0&&m.index<request.resource.data.customOrders.size()&&coEventDay(m.date)&&request.resource.data.customOrders[m.index].id==m.orderId&&request.resource.data.keys().hasAll(resource.data.keys())&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customOrders','customOrderIds','lastCustomOrderAction','customSaleWitnesses','customDeliveryWitnesses','sales','preorders','lastCustomNumericId']);
-    }
-    function coCreateTxn(m) {return coGate(m)&&coCreate(request.resource.data.customOrders[m.index],m);}
-    function coPayTxn(m) {let old=resource.data.customOrders[m.index];let o=request.resource.data.customOrders[m.index];return coGate(m)&&coChangeRow(old,o,m)&&coPay(old,o,m);}
-    function coPostTxn(m) {let old=resource.data.customOrders[m.index];let o=request.resource.data.customOrders[m.index];return coGate(m)&&coChangeRow(old,o,m)&&coPost(old,o,m);}
-    function coStageTxn(m) {let old=resource.data.customOrders[m.index];let o=request.resource.data.customOrders[m.index];return coGate(m)&&coChangeRow(old,o,m)&&coStage(old,o,m);}
-    // Older clients can still record ordinary transactions but cannot change
-    // custom-order state or replace/remove a booked custom sale/delivery.
-    function coNormalAppend(k) {
-      let old = coOld(k); let n = coNew(k);
-      return n.size() <= old.size() || (n.size() == old.size()+1 && n == old.concat([n[n.size()-1]]) &&
-        !('customOrderId' in n[n.size()-1]) && n[n.size()-1].id < 8000000000000000);
-    }
-    function coPreserve() {
-      let a=resource.data;let b=request.resource.data;let changed=b.diff(a).affectedKeys();
-      return !changed.hasAny(['customOrders','customOrderIds','customSaleWitnesses','customDeliveryWitnesses','lastCustomOrderAction','lastCustomNumericId']) &&
-        (!changed.hasAny(['sales']) || (b.sales.hasAll(a.get('customSaleWitnesses',[])) && coNormalAppend('sales'))) &&
-        (!changed.hasAny(['preorders']) || (b.get('preorders',[]).hasAll(a.get('customDeliveryWitnesses',[])) && coNormalAppend('preorders')));
-    }
-    // Source of truth includes financial data. Staff must never be able to read it.
-    function ordinaryId(x){return x is int&&x>0&&x<8000000000000000;}
-    function appendOne(k){let a=coOld(k);let b=coNew(k);return b.size()==a.size()+1&&b==a.concat([b[b.size()-1]]);}
-    function appendRow(k){return coNew(k)[coNew(k).size()-1];}
-    function ordinaryShape(k,r){return r is map&&(
-    (k=='stocks'&&r.keys().hasOnly(['sku','category','name','qty','salePrice','cogs','photoId'])&&nonempty(r.sku,80)&&nonempty(r.name,250)&&r.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General']&&r.qty is int&&nonneg(r.qty)&&positive(r.salePrice)&&nonneg(r.cogs)&&(!('photoId' in r)||nonempty(r.photoId,80)))||
-    (k=='expenses'&&r.keys().hasOnly(['id','title','category','paymentType','amount','date'])&&ordinaryId(r.id)&&nonempty(r.title,250)&&nonempty(r.category,250)&&pay(r.paymentType)&&positive(r.amount)&&coEventDay(r.date))||
-    (k=='purchases'&&r.keys().hasOnly(['id','title','supplier','paymentType','amount','date'])&&ordinaryId(r.id)&&nonempty(r.title,250)&&str(r.supplier,250)&&pay(r.paymentType)&&positive(r.amount)&&coEventDay(r.date))||
-    (k=='suppliers'&&r.keys().hasOnly(['id','name','phone'])&&ordinaryId(r.id)&&nonempty(r.name,250)&&nonempty(r.phone,80)&&r.phone.matches('^[+0-9 ()-]+$'))||
-    (k=='preorders'&&r.keys().hasOnly(['id','custName','phone','where','pickupDate','day','note','itemDesc','deposit','fullPrice','remaining','isArrived','isCompleted'])&&ordinaryId(r.id)&&nonempty(r.custName,250)&&str(r.phone,80)&&nonempty(r.where,250)&&coEventDay(r.pickupDate)&&str(r.day,250)&&str(r.note,250)&&str(r.itemDesc,250)&&r.deposit==0&&r.fullPrice==0&&r.remaining==0&&r.isArrived==false&&r.isCompleted==false));}
-    function approvalPath(id){return /databases/$(database)/documents/sanmaw_staff_entries/$(id);}
-    function staffApprovalCoupled(){let m=request.resource.data.lastStaffEntryApproval;let before=get(approvalPath(m.id)).data;let after=getAfter(approvalPath(m.id)).data;return m.keys().hasOnly(['id','action','recordId'])&&ordinaryId(m.recordId)&&before.status=='pending'&&after.status=='accepted'&&after.processedBy==request.auth.uid&&after.processedAt==request.time&&after.recordId==m.recordId&&before.action==m.action;}
-    function optionalStaffApproval(action,id){return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStaffEntryApproval'])||(staffApprovalCoupled()&&request.resource.data.lastStaffEntryApproval.action==action&&request.resource.data.lastStaffEntryApproval.recordId==id);}
-    function recordAppend(k,action){return request.resource.data.diff(resource.data).affectedKeys().hasOnly([k,'lastStaffEntryApproval'])&&appendOne(k)&&ordinaryShape(k,appendRow(k))&&optionalStaffApproval(action,k=='stocks'?request.resource.data.get('lastStaffEntryApproval',{}).get('recordId',1):appendRow(k).id);}
-    function gmAttendance(){let m=request.resource.data.lastGmAttendance;let a=resource.data.workers;let b=request.resource.data.workers;let old=a[m.index];let next=b[m.index];let oa=old.get('attendance',{});let na=next.attendance;return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workers','lastGmAttendance','lastStaffEntryApproval'])&&m.keys().hasOnly(['index','date','status','recordId'])&&ordinaryId(m.recordId)&&coEventDay(m.date)&&m.status in ['present','absent','leave']&&oneRowOnly(a,b,m.index)&&next.diff(old).affectedKeys().hasOnly(['attendance'])&&na.diff(oa).affectedKeys().hasOnly([m.date])&&na[m.date]==m.status&&(!oa.keys().hasAny([m.date])||oa[m.date]==m.status)&&optionalStaffApproval('attendance',m.recordId);}
-    function gmOrdinaryRecord(){let k=request.resource.data.diff(resource.data).affectedKeys();return (k.hasAny(['stocks'])&&recordAppend('stocks','stock'))||(k.hasAny(['expenses'])&&recordAppend('expenses','expense'))||(k.hasAny(['purchases'])&&recordAppend('purchases','purchase'))||(k.hasAny(['suppliers'])&&recordAppend('suppliers','supplier'))||(k.hasAny(['preorders'])&&recordAppend('preorders','delivery'))||(k.hasAny(['lastGmAttendance'])&&gmAttendance());}
-    function saleStockLine(s,i){return i>=s.items.size()||saleStockLineValue(s.items[i]);}
-    function saleStockLineValue(l){let a=resource.data.stocks[l.stockIndex];let b=request.resource.data.stocks[l.stockIndex];return l.keys().hasOnly(['stockIndex','itemName','qty','unitPrice','cogs'])&&l.stockIndex is int&&l.stockIndex>=0&&qty(l.qty)&&positive(l.unitPrice)&&nonneg(l.cogs)&&l.itemName==a.name&&l.cogs==a.get('cogs',0)&&b.diff(a).affectedKeys().hasOnly(['qty'])&&b.qty==a.qty-l.qty&&b.qty>=0;}
-    function touchedAt(s,i,r){return i<s.items.size()?r[s.items[i].stockIndex]:null;}
-    function touched(s,r){return [touchedAt(s,0,r),touchedAt(s,1,r),touchedAt(s,2,r),touchedAt(s,3,r),touchedAt(s,4,r),touchedAt(s,5,r),touchedAt(s,6,r),touchedAt(s,7,r),touchedAt(s,8,r),touchedAt(s,9,r)];}
-    function saleStockConserved(s){let a=resource.data.stocks;let b=request.resource.data.stocks;let oa=a.removeAll(touched(s,a));let nb=b.removeAll(touched(s,b));return a.size()==b.size()&&oa==nb&&oa.size()==a.size()-s.items.size()&&saleStockLine(s,0)&&saleStockLine(s,1)&&saleStockLine(s,2)&&saleStockLine(s,3)&&saleStockLine(s,4)&&saleStockLine(s,5)&&saleStockLine(s,6)&&saleStockLine(s,7)&&saleStockLine(s,8)&&saleStockLine(s,9);}
-    function saleReceiptShape(s){let received=s.deliveryType=='Full Paid'?s.total:s.deposit;return s.remaining==s.total-received&&nonneg(s.remaining)&&((received==0&&s.payments==[])||(received>0&&s.payments==[{'date':s.date,'amount':received,'paymentType':s.paymentType}]));}
-    function saleDeliveryShape(s){let p=appendRow('preorders');return appendOne('preorders')&&p.keys().hasOnly(['id','saleId','custName','phone','where','pickupDate','day','note','itemDesc','deposit','fullPrice','remaining','isArrived','isCompleted','fulfillment','deliveryType','paymentType'])&&ordinaryId(p.id)&&p.saleId==s.id&&p.custName==s.custName&&p.phone==s.custPhone&&p.where==s.custAddress&&p.pickupDate==s.deliveryDate&&p.note==s.itemName&&p.itemDesc==s.itemName&&str(p.day,250)&&p.fullPrice==s.total&&p.remaining==s.remaining&&p.deposit==s.total-s.remaining&&p.isArrived==false&&p.isCompleted==false&&p.fulfillment=='delivery'&&p.deliveryType==s.deliveryType&&p.paymentType==s.paymentType;}
-    // Exact append, nonnegative monetary values and linked receipt/delivery. The browser also
-    // verifies full line-level arithmetic and stock history before any transaction.
-    function gmSaleRecord(){
-      let s=appendRow('sales');
-      return appendOne('sales')&&!('customOrderId' in s)&&
-        ordinaryId(s.id)&&s.items is list&&s.items.size()>0&&s.items.size()<=10&&positive(s.total)&&nonneg(s.totalCogs)&&s.qty is int&&s.qty>0&&
-        day(s.date)&&pay(s.paymentType)&&s.deliveryType in ['Full Paid','Deposit + COD','Door to Door']&&nonneg(s.deposit)&&s.deposit<s.total&&(s.deliveryType!='Full Paid'||s.deposit==0)&&
-        saleReceiptShape(s)&&coNew('stocks').size()==coOld('stocks').size()&&
-        (s.fulfillment=='pickup'?s.deliveryType=='Full Paid'&&coNew('preorders')==coOld('preorders'):s.fulfillment=='delivery'&&day(s.deliveryDate)&&s.deliveryDate>=s.date&&appendOne('preorders')&&ordinaryId(appendRow('preorders').id)&&!('customOrderId' in appendRow('preorders'))&&appendRow('preorders').saleId==s.id&&appendRow('preorders').fullPrice==s.total&&appendRow('preorders').remaining==s.remaining)&&
-        optionalStaffApproval('sale',s.id);
-    }
-
-    match /sanmaw_furniture_store/main_data {
-      allow get: if manager();
-      allow list: if false;
-      // The initialized production ledger must never be silently recreated by a client.
-      allow create: if false;
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['sales']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','preorders','lastStaffEntryApproval']) && (gm() || admin()) && gmSaleRecord();
-      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='create'&&manager()&&coCreateTxn(request.resource.data.lastCustomOrderAction);
-      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='pay'&&manager()&&coPayTxn(request.resource.data.lastCustomOrderAction);
-      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='post'&&manager()&&coPostTxn(request.resource.data.lastCustomOrderAction);
-      allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','') in ['edit','confirm','production','ready','cancel']&&manager()&&coStageTxn(request.resource.data.lastCustomOrderAction);
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && gm() && coPreserve() && gmDirectStockCorrection(request.resource.data.lastGmStockAction);
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && gm() && coPreserve() && gmStockCorrection(request.resource.data.lastStockApproval);
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmDeliveryAction']) && gm() && coPreserve() && validSettlement(request.resource.data.lastGmDeliveryAction);
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','expenses','workers','preorders','purchases','suppliers','lastGmAttendance','lastStaffEntryApproval']) && (gm() || admin()) && gmOrdinaryRecord();
-      allow update: if admin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStaffEntryApproval']) && coPreserve() && ledgerIntegrity();
+  }
+  function receiptCreate(p,id){
+    let a=get(draftPath(p.draftId)).data;let b=getAfter(draftPath(p.draftId)).data;
+    return key(id)&&p.keys().hasOnly(['draftId','amount','method','date','actorUid','createdAt'])&&pos(p.amount)&&p.actorUid==request.auth.uid&&p.createdAt==request.time
+      &&day(p.date)&&p.date>=a.date&&p.method in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']&&b.state=='posted'&&b.lastPaymentId==id&&b.lastPaymentDate==p.date
+      &&verifiedPublicReceipt(p,id)&&b.received==a.get('received',0)+p.amount&&b.paymentCount==a.get('paymentCount',0)+1;
+  }
+  match /basketReceipts/{id}{allow read: if manager();allow create: if manager()&&receiptCreate(request.resource.data,id);allow update,delete: if false;}
+  match /basketDeliveries/{k}{
+    allow read: if manager();
+    allow create: if manager()&&key(k)&&request.resource.data.keys().hasOnly(['saleId','status','dueDate','createdAt'])
+      &&get(draftPath(k)).data.state=='draft'&&getAfter(draftPath(k)).data.state=='posted'
+      &&verifiedPublicDelivery(request.resource.data,k)&&getAfter(draftPath(k)).data.saleMeta.fulfillment=='delivery'&&scheduledDelivery(getAfter(draftPath(k)).data,k);
+    allow update: if manager()&&resource.data.status=='scheduled'&&((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','completedDate','completedAt'])
+      &&request.resource.data.status=='completed'&&verifiedPublicDelivery(request.resource.data,k)&&day(request.resource.data.completedDate)&&request.resource.data.completedAt==request.time
+      &&getAfter(draftPath(k)).data.state=='posted'&&getAfter(draftPath(k)).data.remaining==0
+      &&request.resource.data.completedDate>=getAfter(draftPath(k)).data.lastPaymentDate
+      &&request.resource.data.completedDate>=getAfter(draftPath(k)).data.date)||(admin()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dueDate'])&&request.resource.data.dueDate!=resource.data.dueDate&&getAfter(draftPath(k)).data.saleMeta.dueDate==request.resource.data.dueDate&&get(draftPath(k)).data.saleMeta.dueDate==resource.data.dueDate&&metadataAudit(get(draftPath(k)).data,getAfter(draftPath(k)).data,k)&&verifiedPublicDelivery(request.resource.data,k)));
+    allow delete: if false;
+  }
+  function admin(){return roleIs('admin')&&freshMonth();}
+  function publicOutflowPath(kind,k){return /databases/$(db)/documents/publicOutflows/$(kind)/rows/$(k);}
+  function publicOutflow(o,field){return o.status=='void'?{'status':'void','date':o.date}:{'status':'active','title':o.title,'date':o.date,'amount':o.amount,'paymentType':o.paymentType,field:o[field]};}
+  function verifiedPublicOutflow(o,kind,k,field){return getAfter(publicOutflowPath(kind,k)).data==publicOutflow(o,field);}
+  match /publicOutflows/{kind}/rows/{k}{
+    allow read: if (manager()||staff())&&kind in ['expenses','purchases'];
+    allow create,update: if manager()&&kind in ['expenses','purchases']&&request.resource.data==publicOutflow(getAfter(outflowPath(kind,k)).data,kind=='expenses'?'category':'supplier');
+    allow delete: if false;
+  }
+  function outflowValues(o,kind){
+    return o.keys().hasOnly(['title','date','amount','paymentType','actorUid','createdAt',kind,'revision','status','lastChangeId'])&&
+      o.title is string&&o.title.size()>0&&o.title.size()<=250&&day(o.date)&&pos(o.amount)&&
+      o.paymentType in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']&&
+      o[kind] is string&&o[kind].size()<=250&&(kind=='supplier'||o[kind].size()>0)&&
+      pos(o.revision)&&o.status in ['active','void']&&o.lastChangeId is string;
+  }
+  function outflow(o,k,kind){
+    return key(k)&&outflowValues(o,kind)&&o.actorUid==request.auth.uid&&o.createdAt==request.time&&o.revision==1&&o.status=='active'&&o.lastChangeId=='';
+  }
+  function outflowSnap(o,field){
+    return {'title':o.title,'date':o.date,'amount':o.amount,'paymentType':o.paymentType,field:o[field],'revision':o.revision,'status':o.status};
+  }
+  function outflowPath(kind,k){return /databases/$(db)/documents/$(kind)/$(k);}
+  function outflowAuditPath(id){return /databases/$(db)/documents/outflowChanges/$(id);}
+  function correctedOutflow(o,k,kind,field){
+    let old=resource.data;let e=getAfter(outflowAuditPath(o.lastChangeId)).data;
+    return outflowValues(o,field)&&old.status=='active'&&o.revision==old.revision+1&&key(o.lastChangeId)&&o.lastChangeId!=old.lastChangeId&&
+      o.actorUid==old.actorUid&&o.createdAt==old.createdAt&&
+      ((e.op=='edit'&&o.status=='active')||(e.op=='void'&&o.status=='void'&&o.diff(old).affectedKeys().hasOnly(['status','revision','lastChangeId'])))&&
+      !exists(outflowAuditPath(o.lastChangeId))&&e.kind==kind&&e.recordId==k&&e.before==outflowSnap(old,field)&&e.after==outflowSnap(o,field)&&e.actorUid==request.auth.uid&&e.createdAt==request.time;
+  }
+  function outflowAudit(e,id){
+    let field=e.kind=='expenses'?'category':'supplier';let a=get(outflowPath(e.kind,e.recordId)).data;let b=getAfter(outflowPath(e.kind,e.recordId)).data;
+    return key(id)&&e.keys().hasOnly(['kind','recordId','op','before','after','reason','actorUid','createdAt'])&&e.kind in ['expenses','purchases']&&key(e.recordId)&&e.op in ['edit','void']&&
+      e.reason is string&&e.reason.size()>0&&e.reason.size()<=250&&e.actorUid==request.auth.uid&&e.createdAt==request.time&&
+      b.lastChangeId==id&&a.lastChangeId!=id&&e.before==outflowSnap(a,field)&&e.after==outflowSnap(b,field);
+  }
+  match /expenses/{k}{allow read: if manager();allow create: if manager()&&outflow(request.resource.data,k,'category')&&verifiedPublicOutflow(request.resource.data,'expenses',k,'category');allow update: if admin()&&correctedOutflow(request.resource.data,k,'expenses','category')&&verifiedPublicOutflow(request.resource.data,'expenses',k,'category');allow delete: if false;}
+  match /purchases/{k}{allow read: if manager();allow create: if manager()&&outflow(request.resource.data,k,'supplier')&&verifiedPublicOutflow(request.resource.data,'purchases',k,'supplier');allow update: if admin()&&correctedOutflow(request.resource.data,k,'purchases','supplier')&&verifiedPublicOutflow(request.resource.data,'purchases',k,'supplier');allow delete: if false;}
+  match /outflowChanges/{id}{allow read: if manager();allow create: if admin()&&outflowAudit(request.resource.data,id);allow update,delete: if false;}
+  function publicCustomPath(k){return /databases/$(db)/documents/publicCustomSales/$(k);}
+  function publicCustomReceiptPath(k,r){return /databases/$(db)/documents/publicCustomSales/$(k)/receipts/$(r);}
+  function publicCustom(o){return {'date':o.postedDate,'custName':o.custName,'custPhone':o.custPhone,'custAddress':o.custAddress,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,'total':o.total,'remaining':o.total-o.paid,'paid':o.paid,'advanceCount':o.advanceCount,'paymentCount':o.paymentCount,'fulfillment':o.fulfillment,'dueDate':o.promisedDate};}
+  function publicCustomReceipt(r){return {'date':r.date,'amount':r.amount,'paymentType':r.paymentType,'sequence':r.sequence};}
+  function verifiedPublicCustom(o,k){return o.stage!='posted'||getAfter(publicCustomPath(k)).data==publicCustom(o);}
+  function verifiedPublicCustomReceipt(r,id){return getAfter(publicCustomReceiptPath(r.orderId,id)).data==publicCustomReceipt(r);}
+  match /publicCustomSales/{k}{
+    allow read: if manager()||staff();allow create,update: if manager()&&getAfter(customHead(k)).data.stage=='posted'&&request.resource.data==publicCustom(getAfter(customHead(k)).data);allow delete: if false;
+    match /receipts/{id}{allow read: if manager()||(staff()&&exists(publicCustomPath(k)));allow create: if manager()&&getAfter(customReceipt(id)).data.orderId==k&&request.resource.data==publicCustomReceipt(getAfter(customReceipt(id)).data);allow update,delete: if false;}
+  }
+  function customHead(k){return /databases/$(db)/documents/customOrderRecords/$(k);}
+  function customAction(k){return /databases/$(db)/documents/customOrderActions/$(k);}
+  function customReceipt(k){return /databases/$(db)/documents/customOrderReceipts/$(k);}
+  function quoteValues(o){
+    return {'custName':o.custName,'custPhone':o.custPhone,'custAddress':o.custAddress,'itemName':o.itemName,'specification':o.specification,'qty':o.qty,'unitPrice':o.unitPrice,'total':o.total,'fulfillment':o.fulfillment,'promisedDate':o.promisedDate};
+  }
+  function goodQuote(o){
+    return o.custName is string&&o.custName.size()>0&&o.custName.size()<=250&&o.custPhone is string&&o.custPhone.size()>0&&o.custPhone.size()<=80&&o.custPhone.matches('^[+0-9 ()-]+$')&&
+      o.custAddress is string&&o.custAddress.size()<=250&&o.itemName is string&&o.itemName.size()>0&&o.itemName.size()<=200&&o.specification is string&&o.specification.size()>0&&o.specification.size()<=500&&
+      pos(o.qty)&&o.qty<=1000000&&pos(o.unitPrice)&&pos(o.total)&&o.total==o.qty*o.unitPrice&&o.fulfillment in ['pickup','delivery']&&(o.fulfillment=='pickup'||o.custAddress.size()>0)&&day(o.promisedDate)&&o.promisedDate>=o.quoteDate;
+  }
+  function customActionLink(o,k,e,action,payload){
+    return key(o.lastActionId)&&!exists(customAction(o.lastActionId))&&e.orderId==k&&e.action==action&&e.revision==o.revision&&e.payload==payload&&e.actorUid==request.auth.uid&&e.createdAt==request.time&&day(e.date);
+  }
+  function customCreate(o,k){
+    let e=getAfter(customAction(o.lastActionId)).data;
+    return key(k)&&o.keys().hasOnly(['id','revision','lastActionId','stage','quoteDate','statusDate','confirmedDate','postedDate','custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate','paid','paymentCount','lastPaymentId','lastPaymentDate','advanceCount','unitCost','createdAt'])&&
+      o.id==k&&o.revision==1&&o.stage=='quotation'&&day(o.quoteDate)&&o.statusDate==o.quoteDate&&o.confirmedDate==''&&o.postedDate==''&&o.paid==0&&o.paymentCount==0&&o.lastPaymentId==''&&o.lastPaymentDate==''&&o.advanceCount==0&&o.unitCost==0&&o.createdAt==request.time&&goodQuote(o)&&
+      e.date==o.quoteDate&&customActionLink(o,k,e,'create',quoteValues(o));
+  }
+  function customEdit(o,k,a,e){
+    return a.stage=='quotation'&&a.paid==0&&o.stage=='quotation'&&e.date>=a.statusDate&&o.statusDate==e.date&&goodQuote(o)&&
+      o.diff(a).affectedKeys().hasOnly(['revision','lastActionId','statusDate','custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate'])&&
+      customActionLink(o,k,e,'edit',quoteValues(o));
+  }
+  function customStage(o,k,a,e){
+    return e.date>=a.statusDate&&o.statusDate==e.date&&
+      ((e.action=='confirm'&&a.stage=='quotation'&&o.stage=='confirmed'&&o.confirmedDate==e.date)||
+       (e.action=='production'&&a.stage=='confirmed'&&o.stage=='production'&&o.confirmedDate==a.confirmedDate)||
+       (e.action=='ready'&&a.stage=='production'&&o.stage=='ready'&&o.confirmedDate==a.confirmedDate)||
+       (e.action=='cancel'&&a.stage in ['quotation','confirmed','production','ready']&&a.paid==0&&o.stage=='cancelled'&&o.confirmedDate==a.confirmedDate))&&
+      o.diff(a).affectedKeys().hasOnly(['revision','lastActionId','stage','statusDate','confirmedDate'])&&customActionLink(o,k,e,e.action,{});
+  }
+  function customPay(o,k,a,e){
+    let r=getAfter(customReceipt(o.lastActionId)).data;
+    return a.stage in ['confirmed','production','ready','posted']&&day(e.date)&&e.date>=a.confirmedDate&&(a.lastPaymentDate==''||e.date>=a.lastPaymentDate)&&(a.stage!='posted'||e.date>=a.postedDate)&&
+      o.diff(a).affectedKeys().hasOnly(['revision','lastActionId','paid','paymentCount','lastPaymentId','lastPaymentDate'])&&
+      o.paid==a.paid+r.amount&&o.paid<=a.total&&pos(r.amount)&&o.paymentCount==a.paymentCount+1&&o.lastPaymentId==o.lastActionId&&o.lastPaymentDate==e.date&&
+      !exists(customReceipt(o.lastActionId))&&r.orderId==k&&r.date==e.date&&r.sequence==o.paymentCount&&r.actorUid==request.auth.uid&&r.createdAt==request.time&&
+      r.paymentType in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']&&customActionLink(o,k,e,'pay',{'amount':r.amount,'paymentType':r.paymentType});
+  }
+  function customPost(o,k,a,e){
+    return a.stage=='ready'&&o.stage=='posted'&&e.date>=a.statusDate&&(a.lastPaymentDate==''||e.date>=a.lastPaymentDate)&&o.postedDate==e.date&&o.statusDate==e.date&&
+      pos(o.unitCost)&&amount(o.unitCost*o.qty)&&o.advanceCount==a.paymentCount&&
+      o.diff(a).affectedKeys().hasOnly(['revision','lastActionId','stage','postedDate','statusDate','advanceCount','unitCost'])&&customActionLink(o,k,e,'post',{'unitCost':o.unitCost});
+  }
+  function customChange(o,k){
+    let a=resource.data;let e=getAfter(customAction(o.lastActionId)).data;
+    return a.stage!='cancelled'&&verifiedPublicCustom(o,k)&&o.id==a.id&&o.revision==a.revision+1&&o.lastActionId!=a.lastActionId&&
+      (e.action=='edit'?customEdit(o,k,a,e):e.action=='pay'?customPay(o,k,a,e):e.action=='post'?customPost(o,k,a,e):customStage(o,k,a,e));
+  }
+  match /customOrderRecords/{k}{
+    allow read: if manager();allow create: if manager()&&customCreate(request.resource.data,k);allow update: if manager()&&customChange(request.resource.data,k);allow delete: if false;
+  }
+  function validCustomAction(e,id){
+    let b=getAfter(customHead(e.orderId)).data;
+    return key(id)&&e.keys().hasOnly(['orderId','action','date','payload','revision','actorUid','createdAt'])&&key(e.orderId)&&e.action in ['create','edit','confirm','production','ready','cancel','pay','post']&&day(e.date)&&e.payload is map&&pos(e.revision)&&e.actorUid==request.auth.uid&&e.createdAt==request.time&&
+      b.lastActionId==id&&b.revision==e.revision&&
+      ((e.action=='create'&&!exists(customHead(e.orderId))&&e.revision==1)||(e.action!='create'&&exists(customHead(e.orderId))&&get(customHead(e.orderId)).data.revision+1==e.revision&&get(customHead(e.orderId)).data.lastActionId!=id));
+  }
+  match /customOrderActions/{id}{allow read: if manager();allow create: if manager()&&validCustomAction(request.resource.data,id);allow update,delete: if false;}
+  function validCustomReceipt(r,id){
+    let a=get(customHead(r.orderId)).data;let b=getAfter(customHead(r.orderId)).data;let e=getAfter(customAction(id)).data;
+    return key(id)&&r.keys().hasOnly(['orderId','date','amount','paymentType','sequence','actorUid','createdAt'])&&key(r.orderId)&&day(r.date)&&pos(r.amount)&&
+      r.paymentType in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']&&r.actorUid==request.auth.uid&&r.createdAt==request.time&&
+      b.lastActionId==id&&b.lastPaymentId==id&&a.lastPaymentId!=id&&b.paymentCount==r.sequence&&b.paymentCount==a.paymentCount+1&&b.paid==a.paid+r.amount&&
+      e.action=='pay'&&e.orderId==r.orderId&&e.date==r.date&&e.payload=={'amount':r.amount,'paymentType':r.paymentType};
+  }
+  match /customOrderReceipts/{id}{allow read: if manager();allow create: if manager()&&validCustomReceipt(request.resource.data,id)&&verifiedPublicCustomReceipt(request.resource.data,id);allow update,delete: if false;}
+  function workerPath(k){return /databases/$(db)/documents/workerRecords/$(k);}
+  function attendancePath(k,d){return /databases/$(db)/documents/workerRecords/$(k)/attendance/$(d);}
+  function attendAuditPath(k){return /databases/$(db)/documents/attendanceChanges/$(k);}
+  function supplierPath(k){return /databases/$(db)/documents/supplierRecords/$(k);}
+  function supplierAuditPath(k){return /databases/$(db)/documents/supplierChanges/$(k);}
+  function publicWorkerPath(k){return /databases/$(db)/documents/publicWorkers/$(k);}
+  function publicAttendPath(k,d){return /databases/$(db)/documents/publicWorkers/$(k)/attendance/$(d);}
+  function publicSupplierPath(k){return /databases/$(db)/documents/publicSuppliers/$(k);}
+  function publicWorker(w){return {'name':w.name,'role':w.role};}
+  function publicAttendance(a){return {'date':a.date,'status':a.status};}
+  function publicSupplier(s){return {'name':s.name,'phone':s.phone};}
+  match /publicWorkers/{k}{
+    allow read: if manager()||staff();allow create: if admin()&&request.resource.data==publicWorker(getAfter(workerPath(k)).data);allow update,delete: if false;
+    match /attendance/{d}{allow read: if manager()||staff();allow create,update: if manager()&&request.resource.data==publicAttendance(getAfter(attendancePath(k,d)).data);allow delete: if false;}
+  }
+  match /publicSuppliers/{k}{allow read: if manager()||staff();allow create,update: if manager()&&request.resource.data==publicSupplier(getAfter(supplierPath(k)).data);allow delete: if false;}
+  function workerCreate(o,k){
+    return key(k)&&o.keys().hasOnly(['name','role','actorUid','createdAt'])&&o.name is string&&o.name.size()>0&&o.name.size()<=250&&o.role is string&&o.role.size()<=250&&o.actorUid==request.auth.uid&&o.createdAt==request.time;
+  }
+  function attendShape(o,k,d){
+    return o.keys().hasOnly(['workerId','date','status','revision','lastChangeId','actorUid','updatedAt'])&&o.workerId==k&&o.date==d&&day(d)&&o.status in ['present','absent','leave']&&pos(o.revision)&&key(o.lastChangeId)&&o.actorUid==request.auth.uid&&o.updatedAt==request.time;
+  }
+  function attendLinked(o,k,d,before){
+    let e=getAfter(attendAuditPath(o.lastChangeId)).data;
+    return !exists(attendAuditPath(o.lastChangeId))&&e.workerId==k&&e.date==d&&e.before==before&&e.after==o.status&&e.revision==o.revision&&e.actorUid==request.auth.uid&&e.createdAt==request.time;
+  }
+  match /workerRecords/{k}{
+    allow read: if manager();allow create: if admin()&&workerCreate(request.resource.data,k)&&getAfter(publicWorkerPath(k)).data==publicWorker(request.resource.data);allow update,delete: if false;
+    match /attendance/{d}{
+      allow read: if manager();allow create: if manager()&&exists(workerPath(k))&&attendShape(request.resource.data,k,d)&&request.resource.data.revision==1&&attendLinked(request.resource.data,k,d,null)&&getAfter(publicAttendPath(k,d)).data==publicAttendance(request.resource.data);
+      allow update: if admin()&&attendShape(request.resource.data,k,d)&&request.resource.data.revision==resource.data.revision+1&&request.resource.data.status!=resource.data.status&&attendLinked(request.resource.data,k,d,resource.data.status)&&getAfter(publicAttendPath(k,d)).data==publicAttendance(request.resource.data);
       allow delete: if false;
     }
-    // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
-    match /sanmaw_staff_view/current {
-      allow get: if staff() || manager();
-      allow create, update: if manager() && request.resource.data.keys().hasOnly(['role','from','to','stocks','sales','expenses','workers','deliveries','purchases','suppliers','publishedAt']) && request.resource.data.role == 'staff' && request.resource.data.publishedAt == request.time;
-      allow list, delete: if false;
-    }
-    // A submitter may hide their own processed request from Staff Mode only.
-    // The request status, payload, processor and canonical records remain immutable.
-    function staffMayDismiss() {
-      return submitter() && resource.data.actorUid == request.auth.uid
-        && resource.data.status in ['accepted','rejected']
-        && !('staffDismissedAt' in resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffDismissedAt'])
-        && request.resource.data.staffDismissedAt == request.time;
-    }
-    // Staff can submit append-only proposed records, not change canonical stock/costs or other users' submissions.
-    match /sanmaw_staff_entries/{entryId} {
-      allow get: if manager() || (submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
-      allow list: if manager() || (submitter() && resource.data.actorUid == request.auth.uid);
-
-      allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && payloadValid(request.resource.data.action,request.resource.data.payload);
-      allow update: if staffMayDismiss() || (manager() && (request.resource.data.status=='rejected'||(getAfter(ledgerPath()).data.get('lastStaffEntryApproval',{}).get('id','')==entryId&&getAfter(ledgerPath()).data.lastStaffEntryApproval.action==resource.data.action&&getAfter(ledgerPath()).data.lastStaffEntryApproval.recordId==request.resource.data.recordId&&get(ledgerPath()).data.get('lastStaffEntryApproval',{})!=getAfter(ledgerPath()).data.lastStaffEntryApproval)) && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid);
-      allow delete: if false;
-    }
-    function stockBefore(p) {
-      return p is map && p.keys().hasOnly(['sku','name','category','qty','salePrice','photoId']) && nonempty(p.sku,80) && nonempty(p.name,250) && str(p.category,250) && nonneg(p.qty) && nonneg(p.salePrice) && str(p.photoId,80);
-    }
-    function stockRequest(a,p) {
-      return p is map && nonempty(p.targetSku,80) && stockBefore(p.before) && p.before.sku == p.targetSku && (
-        (a == 'stock_delete' && p.keys().hasOnly(['targetSku','before'])) ||
-        (a == 'stock_edit' && p.keys().hasOnly(['targetSku','before','sku','name','category','qty','salePrice','jpeg','removePhoto']) && nonempty(p.sku,80) && nonempty(p.name,250) && p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General'] && p.qty is int && nonneg(p.qty) && positive(p.salePrice) && (!('jpeg' in p) || jpeg(p.jpeg)) && (!('removePhoto' in p) || p.removePhoto is bool) && !('jpeg' in p && p.get('removePhoto', false)))
-      );
-    }
-    // Stock corrections are reviewed by Admin or the assigned GM; GM acceptance must atomically update the ledger.
-    match /sanmaw_stock_approvals/{entryId} {
-      allow get: if manager() || (staff() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
-      allow list: if manager() || (staff() && resource.data.actorUid == request.auth.uid);
-      allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && stockRequest(request.resource.data.action,request.resource.data.payload);
-      allow update: if staffMayDismiss() || (manager() && (admin() || request.resource.data.status == 'rejected' || gmApprovedLedger(entryId)) && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid);
-      allow delete: if false;
-    }
-    match /sanmaw_gm_stock_actions/{id} {
-      allow get: if admin() || (gm() && id.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
-      allow list: if admin();
-      allow create: if gm() && id.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') &&
-        request.resource.data.keys().hasOnly(['actorUid','action','payload','processedAt']) &&
-        request.resource.data.actorUid == request.auth.uid && request.resource.data.processedAt == request.time &&
-        directStockPayload(request.resource.data.action,request.resource.data.payload) && gmDirectLedger(id);
-      allow update, delete: if false;
-    }
-    match /sanmaw_stock_photos/{photoId} {
-      allow get: if manager() || staff();
-      allow list: if false;
-      allow create, update: if manager() && photoId.matches('^[A-Za-z0-9_-]{1,80}$') && request.resource.data.keys().hasOnly(['jpeg','updatedAt']) && jpeg(request.resource.data.jpeg) && request.resource.data.updatedAt == request.time;
-      allow delete: if admin();
-    }
-    match /sanmaw_manager_receipts/{receiptId} {
-      allow get: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$');
-      allow create: if manager() && receiptId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','recordId','createdAt']) && request.resource.data.actorUid == request.auth.uid && (request.resource.data.action in ['sale','stock','expense','attendance','delivery','purchase','supplier'] || (request.resource.data.action == 'sale_delivery_settlement' && settlementReceiptMatches(receiptId))) && request.resource.data.recordId is int && request.resource.data.createdAt == request.time;
-      allow list,update,delete: if false;
-    }
+  }
+  function validAttendAudit(e,id){
+    let b=getAfter(attendancePath(e.workerId,e.date)).data;
+    return key(id)&&e.keys().hasOnly(['workerId','date','before','after','revision','actorUid','createdAt'])&&key(e.workerId)&&day(e.date)&&e.after in ['present','absent','leave']&&pos(e.revision)&&e.actorUid==request.auth.uid&&e.createdAt==request.time&&b.lastChangeId==id&&b.status==e.after&&b.revision==e.revision&&
+      ((e.revision==1&&!exists(attendancePath(e.workerId,e.date))&&e.before==null)||(e.revision>1&&exists(attendancePath(e.workerId,e.date))&&get(attendancePath(e.workerId,e.date)).data.status==e.before&&get(attendancePath(e.workerId,e.date)).data.revision+1==e.revision));
+  }
+  match /attendanceChanges/{id}{allow read: if manager();allow create: if manager()&&validAttendAudit(request.resource.data,id);allow update,delete: if false;}
+  function supplierShape(o){
+    return o.keys().hasOnly(['name','phone','revision','lastChangeId','actorUid','createdAt'])&&o.name is string&&o.name.size()>0&&o.name.size()<=250&&o.phone is string&&o.phone.size()>0&&o.phone.size()<=80&&o.phone.matches('^[+0-9 ()-]+$')&&pos(o.revision)&&o.lastChangeId is string;
+  }
+  function supplierEdit(o,k){
+    let a=resource.data;let e=getAfter(supplierAuditPath(o.lastChangeId)).data;
+    return supplierShape(o)&&o.revision==a.revision+1&&key(o.lastChangeId)&&o.lastChangeId!=a.lastChangeId&&o.actorUid==a.actorUid&&o.createdAt==a.createdAt&&
+      !exists(supplierAuditPath(o.lastChangeId))&&e.supplierId==k&&e.before=={'name':a.name,'phone':a.phone}&&e.after=={'name':o.name,'phone':o.phone}&&e.revision==o.revision&&e.actorUid==request.auth.uid&&e.createdAt==request.time;
+  }
+  match /supplierRecords/{k}{allow read: if manager();allow create: if manager()&&key(k)&&supplierShape(request.resource.data)&&request.resource.data.revision==1&&request.resource.data.lastChangeId==''&&request.resource.data.actorUid==request.auth.uid&&request.resource.data.createdAt==request.time&&getAfter(publicSupplierPath(k)).data==publicSupplier(request.resource.data);allow update: if admin()&&supplierEdit(request.resource.data,k)&&getAfter(publicSupplierPath(k)).data==publicSupplier(request.resource.data);allow delete: if false;}
+  function supplierAudit(e,id){
+    let a=get(supplierPath(e.supplierId)).data;let b=getAfter(supplierPath(e.supplierId)).data;
+    return key(id)&&e.keys().hasOnly(['supplierId','before','after','revision','actorUid','createdAt'])&&key(e.supplierId)&&e.before=={'name':a.name,'phone':a.phone}&&e.after=={'name':b.name,'phone':b.phone}&&e.revision==b.revision&&a.revision+1==b.revision&&b.lastChangeId==id&&e.actorUid==request.auth.uid&&e.createdAt==request.time;
+  }
+  match /supplierChanges/{id}{allow read: if manager();allow create: if admin()&&supplierAudit(request.resource.data,id);allow update,delete: if false;}
     // Daily physical cash is a private reconciliation input, not a sale/expense
     // or part of the Staff projection. Keep one current amount per MMT business date
     // and an immutable chronological history of the previously confirmed amounts.
@@ -466,7 +452,7 @@ service cloud.firestore {
       let d = request.resource.data;
       return d.keys().hasOnly(['date','amount','revision','updatedAt','updatedByRole','history']) &&
         d.keys().hasAll(['date','amount','revision','updatedAt','updatedByRole','history']) &&
-        d.date == dateId && openingCashDate(dateId) && nonneg(d.amount) &&
+        d.date == dateId && openingCashDate(dateId) && (d.amount is number&&d.amount>=0&&d.amount<=1000000000000) &&
         d.revision is int && d.revision >= 1 && d.revision <= 101 &&
         d.updatedAt == request.time && d.updatedByRole == (admin() ? 'admin' : 'gm') &&
         d.history is list && d.history.size() == d.revision - 1;
@@ -483,6 +469,151 @@ service cloud.firestore {
         }]);
       allow delete: if false;
     }
-    match /{all=**} { allow read, write: if false; }
+  match /sanmaw_roles/{uid}{allow get: if request.auth!=null&&request.auth.uid==uid;allow list,create,update,delete: if false;}
+  // Staff submits a bounded request. Only a verified manager can claim it.
+  // Acceptance is permitted only after the exact resulting record exists.
+  function requestText(v,max,required){return v is string&&v.size()<=max&&(!required||v.size()>0);}
+  function requestPay(v){return v in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking'];}
+  function requestPhoto(p){return !('jpeg' in p)||(p.jpeg is string&&p.jpeg.size()>=8&&p.jpeg.size()<=60000&&p.jpeg.matches('^[A-Za-z0-9+/]+={0,2}$'));}
+  function qLine(x){return x.keys().hasOnly(['sku','qty','unitPrice'])&&x.sku is string&&x.sku.size()<=80&&x.qty is int&&x.unitPrice is int;}
+  function qAt(a,i){return i>=a.size()||qLine(a[i]);}
+  function qSum(a,i){return i>=a.size()?0:a[i].qty*a[i].unitPrice;}
+  function qTotal(a){return qSum(a,0)+qSum(a,1)+qSum(a,2)+qSum(a,3)+qSum(a,4)+qSum(a,5)+qSum(a,6)+qSum(a,7)+qSum(a,8)+qSum(a,9);}
+  function qItems(a){return a is list&&a.size()>0&&a.size()<=10&&qAt(a,0)&&qAt(a,1)&&qAt(a,2)&&qAt(a,3)&&qAt(a,4)&&qAt(a,5)&&qAt(a,6)&&qAt(a,7)&&qAt(a,8)&&qAt(a,9);}
+  function qSale(p){
+    return p.keys().hasOnly(['items','date','deliveryType','paymentType','deposit','fulfillment','custName','custPhone','custAddress','deliveryDate'])&&qItems(p.items)&&day(p.date)&&requestPay(p.paymentType)&&amount(p.deposit)&&
+      requestText(p.custName,250,false)&&requestText(p.custPhone,80,false)&&requestText(p.custAddress,250,false)&&
+      ((p.fulfillment=='pickup'&&p.deliveryType=='Full Paid'&&p.deposit==0&&!('deliveryDate' in p))||
+       (p.fulfillment=='delivery'&&day(p.deliveryDate)&&p.deliveryDate>=p.date&&requestText(p.custName,250,true)&&requestText(p.custPhone,80,true)&&requestText(p.custAddress,250,true)&&((p.deliveryType=='Full Paid'&&p.deposit==0)||p.deliveryType=='Deposit + COD')));
   }
+  function qStockFields(p){return requestText(p.sku,80,true)&&requestText(p.name,250,true)&&p.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General']&&amount(p.qty)&&pos(p.salePrice)&&requestPhoto(p);}
+  function qBefore(p){return p.before is map&&p.before.keys().hasOnly(['sku','name','category','qty','salePrice','photoId'])&&requestText(p.targetSku,80,true)&&p.before.sku==p.targetSku&&requestText(p.before.name,250,true)&&requestText(p.before.category,80,true)&&amount(p.before.qty)&&amount(p.before.salePrice)&&requestText(p.before.photoId,80,false);}
+  function qPayload(a,p){
+    return p is map&&
+      (a=='sale'?qSale(p):
+       a=='stock'?p.keys().hasOnly(['sku','name','category','qty','salePrice','jpeg'])&&qStockFields(p):
+       a=='stock_edit'?p.keys().hasOnly(['sku','name','category','qty','salePrice','jpeg','targetSku','before','removePhoto'])&&qStockFields(p)&&qBefore(p)&&p.get('removePhoto',false) is bool:
+       a=='stock_delete'?p.keys().hasOnly(['targetSku','before'])&&qBefore(p):
+       a=='expense'?p.keys().hasOnly(['title','category','date','amount','paymentType'])&&requestText(p.title,250,true)&&requestText(p.category,250,true)&&day(p.date)&&pos(p.amount)&&requestPay(p.paymentType):
+       a=='purchase'?p.keys().hasOnly(['title','supplier','date','amount','paymentType'])&&requestText(p.title,250,true)&&requestText(p.supplier,250,false)&&day(p.date)&&pos(p.amount)&&requestPay(p.paymentType):
+       a=='attendance'?p.keys().hasOnly(['workerId','date','status'])&&key(p.workerId)&&day(p.date)&&p.status in ['present','absent','leave']:
+       a=='delivery'?p.keys().hasOnly(['custName','phone','where','pickupDate','day','note'])&&requestText(p.custName,250,true)&&requestText(p.phone,80,false)&&requestText(p.where,250,true)&&day(p.pickupDate)&&requestText(p.day,120,false)&&requestText(p.note,500,false):
+       a=='supplier'?p.keys().hasOnly(['name','phone'])&&requestText(p.name,250,true)&&requestText(p.phone,80,true)&&p.phone.matches('^[+0-9 ()-]+$'):false);
+  }
+  function qCreate(r,k){return key(k)&&k.size()>=8&&k.size()<=48&&r.keys().hasOnly(['actorUid','action','payload','status','createdAt'])&&r.actorUid==request.auth.uid&&r.status=='pending'&&r.createdAt==request.time&&qPayload(r.action,r.payload);}
+  function qClaim(r,a){return r.diff(a).affectedKeys().hasOnly(['status','managerUid','targetId','targetRevision','claimedAt'])&&r.status=='processing'&&r.managerUid==request.auth.uid&&r.claimedAt==request.time&&
+    ((a.action in ['stock_edit','stock_delete']&&key(r.targetId)&&pos(r.targetRevision))||(!(a.action in ['stock_edit','stock_delete'])&&r.targetId==''&&r.targetRevision==0));}
+  function qReject(r,a){return r.diff(a).affectedKeys().hasOnly(['status','managerUid','reason','finalizedAt'])&&r.status=='rejected'&&r.managerUid==request.auth.uid&&requestText(r.reason,250,true)&&r.finalizedAt==request.time;}
+  function qPublicLine(l,p){return l.sku==p.sku&&l.qty==p.qty&&l.unitPrice==p.unitPrice;}
+  function qMatches(a,b,i){return i>=a.size()||qPublicLine(b[i],a[i]);}
+  function qOneGroup(op,g){return get(publicGroupPath(op,g)).data.lines;}
+  function qSaleEvidence(p,op){
+    let h=get(publicSalePath(op)).data;
+    let a=qOneGroup(op,'g0');
+    let b=p.items.size()>5?a.concat(qOneGroup(op,'g1')):a;
+    let received=p.deliveryType=='Full Paid'?h.total:p.deposit;
+    return b.size()==p.items.size()&&qMatches(p.items,b,0)&&qMatches(p.items,b,1)&&qMatches(p.items,b,2)&&qMatches(p.items,b,3)&&qMatches(p.items,b,4)&&qMatches(p.items,b,5)&&qMatches(p.items,b,6)&&qMatches(p.items,b,7)&&qMatches(p.items,b,8)&&qMatches(p.items,b,9)&&
+      h.date==p.date&&h.saleMeta.customer==p.custName&&h.saleMeta.phone==p.custPhone&&h.saleMeta.address==p.custAddress&&h.saleMeta.fulfillment==p.fulfillment&&h.saleMeta.paymentStatus==p.deliveryType&&
+      h.saleMeta.dueDate==p.get('deliveryDate','')&&(received==0?h.initialPaymentId=='':h.initialPaymentId==op+'-receipt'&&get(publicReceiptPath(op,h.initialPaymentId)).data=={'amount':received,'paymentType':p.paymentType,'date':p.date});
+  }
+  function qStockBefore(v,p){return {'sku':v.sku,'name':v.name,'category':v.category,'qty':v.onHand,'salePrice':v.salePrice,'photoId':v.photoId}==p.before;}
+  function qStockAfter(v,p){return v.sku==p.sku&&v.name==p.name&&v.category==p.category&&v.onHand==p.qty&&v.salePrice==p.salePrice;}
+  function qStockEvidence(a,op){
+    let e=get(stockAuditPath(op+'-change')).data;let p=a.payload;
+    return e.actorUid==a.managerUid&&
+      (a.action=='stock'?e.stockId==op&&e.op=='create'&&qStockAfter(e.after,p)&&e.after.unitCogs==0&&e.after.photoId==('jpeg' in p?op+'-photo':''):
+       e.stockId==a.targetId&&e.before.revision==a.targetRevision&&qStockBefore(e.before,p)&&(a.action=='stock_delete'?e.op=='archive':e.op=='edit'&&qStockAfter(e.after,p)&&e.after.unitCogs==e.before.unitCogs&&e.after.photoId==('jpeg' in p?op+'-photo':p.get('removePhoto',false)?'':e.before.photoId)));
+  }
+  function qOutflowEvidence(p,op,kind,field){
+    let o=get(outflowPath(kind,op)).data;
+    return o.revision==1&&o.status=='active'&&o.title==p.title&&o.date==p.date&&o.amount==p.amount&&o.paymentType==p.paymentType&&o[field]==p[field];
+  }
+  function qAttendanceEvidence(p,op){let e=get(attendAuditPath(op+'-change')).data;return e.workerId==p.workerId&&e.date==p.date&&e.after==p.status&&e.revision==1;}
+  function qSupplierEvidence(p,op){let o=get(supplierPath(op)).data;return o.revision==1&&o.name==p.name&&o.phone==p.phone;}
+  function qDeliveryEvidence(p,op){
+    let e=get(standaloneChangePath(op+'-change')).data;let a=e.after;
+    return e.op=='create'&&e.deliveryId==op&&a.custName==p.custName&&a.phone==p.phone&&a.where==p.where&&a.pickupDate==p.pickupDate&&a.day==p.day&&a.note==p.note;
+  }
+  function qEvidence(a,op){
+    return a.action=='sale'?qSaleEvidence(a.payload,op):
+      a.action in ['stock','stock_edit','stock_delete']?qStockEvidence(a,op):
+      a.action=='expense'?qOutflowEvidence(a.payload,op,'expenses','category'):
+      a.action=='purchase'?qOutflowEvidence(a.payload,op,'purchases','supplier'):
+      a.action=='attendance'?qAttendanceEvidence(a.payload,op):
+      a.action=='supplier'?qSupplierEvidence(a.payload,op):
+      a.action=='delivery'?qDeliveryEvidence(a.payload,op):false;
+  }
+  function qAccept(r,a,k){
+    return r.diff(a).affectedKeys().hasOnly(['status','resultId','finalizedAt'])&&r.status=='accepted'&&a.managerUid==request.auth.uid&&r.resultId=='req-'+k&&r.finalizedAt==request.time&&qEvidence(a,r.resultId);
+  }
+  function qDismiss(r,a){return a.actorUid==request.auth.uid&&a.status in ['accepted','rejected']&&r.diff(a).affectedKeys().hasOnly(['staffDismissedAt'])&&!('staffDismissedAt' in a)&&r.staffDismissedAt==request.time;}
+  match /approvalRequests/{k}{
+    allow get: if manager()||(staff()&&(!exists(/databases/$(db)/documents/approvalRequests/$(k))||resource.data.actorUid==request.auth.uid));
+    allow list: if manager()||(staff()&&resource.data.actorUid==request.auth.uid);
+    allow create: if (staff()||admin())&&qCreate(request.resource.data,k);
+    allow update: if ((staff()||admin())&&qDismiss(request.resource.data,resource.data))||(manager()&&((resource.data.status=='pending'&&(qClaim(request.resource.data,resource.data)||qReject(request.resource.data,resource.data)))||(resource.data.status=='processing'&&qAccept(request.resource.data,resource.data,k))));
+    allow delete: if false;
+  }
+  function standalonePath(k){return /databases/$(db)/documents/standaloneDeliveries/$(k);}
+  function standaloneChangePath(k){return /databases/$(db)/documents/standaloneDeliveryChanges/$(k);}
+  function publicStandalonePath(k){return /databases/$(db)/documents/publicStandaloneDeliveries/$(k);}
+  function publicStandalone(d){return {'custName':d.custName,'phone':d.phone,'where':d.where,'pickupDate':d.pickupDate,'day':d.day,'note':d.note,'isArrived':d.isArrived,'isCompleted':d.isCompleted,'completedAt':d.completedAt,'status':d.status};}
+  function standaloneSnapshot(d){return {'custName':d.custName,'phone':d.phone,'where':d.where,'pickupDate':d.pickupDate,'day':d.day,'note':d.note,'isArrived':d.isArrived,'isCompleted':d.isCompleted,'completedAt':d.completedAt,'status':d.status,'revision':d.revision};}
+  function standaloneShape(d,k){
+    return key(k)&&d.keys().hasOnly(['custName','phone','where','pickupDate','day','note','isArrived','isCompleted','completedAt','status','revision','lastChangeId','actorUid','createdAt'])&&
+      requestText(d.custName,250,true)&&requestText(d.phone,80,false)&&requestText(d.where,250,true)&&day(d.pickupDate)&&requestText(d.day,120,false)&&requestText(d.note,500,false)&&d.isArrived is bool&&d.isCompleted is bool&&
+      (d.isCompleted?day(d.completedAt):d.completedAt=='')&&d.status in ['active','archived']&&pos(d.revision)&&key(d.lastChangeId)&&getAfter(publicStandalonePath(k)).data==publicStandalone(d);
+  }
+  function standaloneEvent(d,k,op,before){
+    let e=getAfter(standaloneChangePath(d.lastChangeId)).data;
+    return !exists(standaloneChangePath(d.lastChangeId))&&e.deliveryId==k&&e.op==op&&e.before==before&&e.after==standaloneSnapshot(d)&&e.actorUid==request.auth.uid&&e.createdAt==request.time;
+  }
+  function standaloneCreate(d,k){return standaloneShape(d,k)&&d.status=='active'&&d.isArrived==false&&d.isCompleted==false&&d.revision==1&&d.actorUid==request.auth.uid&&d.createdAt==request.time&&standaloneEvent(d,k,'create',null);}
+  function standaloneEdit(d,k){
+    let a=resource.data;let e=getAfter(standaloneChangePath(d.lastChangeId)).data;let op=e.op;
+    return standaloneShape(d,k)&&a.status=='active'&&d.revision==a.revision+1&&d.lastChangeId!=a.lastChangeId&&d.actorUid==a.actorUid&&d.createdAt==a.createdAt&&
+      ((op=='edit'&&d.diff(a).affectedKeys().hasOnly(['custName','phone','where','pickupDate','day','note','revision','lastChangeId']))||
+       (op=='arrive'&&d.diff(a).affectedKeys().hasOnly(['isArrived','revision','lastChangeId']))||
+       (op=='complete'&&a.isCompleted==false&&d.isCompleted==true&&d.diff(a).affectedKeys().hasOnly(['isCompleted','completedAt','revision','lastChangeId']))||
+       (op=='reopen'&&a.isCompleted==true&&d.isCompleted==false&&d.completedAt==''&&d.diff(a).affectedKeys().hasOnly(['isCompleted','completedAt','revision','lastChangeId']))||
+       (op=='archive'&&d.status=='archived'&&d.diff(a).affectedKeys().hasOnly(['status','revision','lastChangeId'])))&&standaloneEvent(d,k,op,standaloneSnapshot(a));
+  }
+  match /standaloneDeliveries/{k}{allow read: if manager();allow create: if manager()&&standaloneCreate(request.resource.data,k);allow update: if admin()&&standaloneEdit(request.resource.data,k);allow delete: if false;}
+  function standaloneAudit(e,id){
+    let b=getAfter(standalonePath(e.deliveryId)).data;
+    return key(id)&&e.keys().hasOnly(['deliveryId','op','before','after','actorUid','createdAt'])&&key(e.deliveryId)&&e.op in ['create','edit','arrive','complete','reopen','archive']&&e.actorUid==request.auth.uid&&e.createdAt==request.time&&b.lastChangeId==id&&e.after==standaloneSnapshot(b)&&
+      ((e.op=='create'&&!exists(standalonePath(e.deliveryId))&&e.before==null)||(e.op!='create'&&exists(standalonePath(e.deliveryId))&&get(standalonePath(e.deliveryId)).data.lastChangeId!=id&&e.before==standaloneSnapshot(get(standalonePath(e.deliveryId)).data)));
+  }
+  match /standaloneDeliveryChanges/{k}{allow read: if manager();allow create: if manager()&&standaloneAudit(request.resource.data,k);allow update,delete: if false;}
+  match /publicStandaloneDeliveries/{k}{allow read: if manager()||staff();allow create,update: if manager()&&request.resource.data==publicStandalone(getAfter(standalonePath(k)).data);allow delete: if false;}
+  function legacySettingsValid(d,a){
+    let old=a.get('settings',{});let next=d.settings;
+    return next is map&&next.diff(old).affectedKeys().hasOnly(['adminPin','staffPin','mainCapital','pettyCashTarget'])
+      &&(!('adminPin' in next)||next.adminPin is string&&next.adminPin.matches('^[0-9]{4}$'))
+      &&(!('staffPin' in next)||next.staffPin is string&&next.staffPin.size()<=20)
+      &&(!('mainCapital' in next)||next.mainCapital is number&&next.mainCapital>=0&&next.mainCapital<=1000000000000)
+      &&(!('pettyCashTarget' in next)||next.pettyCashTarget is number&&next.pettyCashTarget>=0&&next.pettyCashTarget<=1000000000000);
+  }
+  match /sanmaw_furniture_store/main_data {
+    allow get: if admin();
+    allow update: if admin()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settings'])&&legacySettingsValid(request.resource.data,resource.data);
+    allow list,create,delete: if false;
+  }
+  function financeProjection(s){
+    return s.get('settings',{}).keys().hasAny(['mainCapital','pettyCashTarget'])
+      ? (s.settings.keys().hasAll(['mainCapital','pettyCashTarget'])?{'mainCapital':s.settings.mainCapital,'pettyCashTarget':s.settings.pettyCashTarget}
+         : ('mainCapital' in s.settings?{'mainCapital':s.settings.mainCapital}:{'pettyCashTarget':s.settings.pettyCashTarget})) : {};
+  }
+  match /sanmaw_pos_financial_settings/current {
+    allow get: if manager();
+    allow create,update: if admin()&&request.resource.data==financeProjection(getAfter(/databases/$(db)/documents/sanmaw_furniture_store/main_data).data);
+    allow list,delete: if false;
+  }
+  // Legacy approved/rejected request evidence stays immutable for audit.
+  match /sanmaw_staff_entries/{k}{allow read: if manager()||(staff()&&resource.data.actorUid==request.auth.uid);allow write: if false;}
+  match /sanmaw_stock_approvals/{k}{allow read: if manager()||(staff()&&resource.data.actorUid==request.auth.uid);allow write: if false;}
+  match /sanmaw_manager_receipts/{k}{allow read: if admin()||(roleIs('gm')&&resource.data.actorUid==request.auth.uid);allow write: if false;}
+  match /sanmaw_gm_stock_actions/{k}{allow read: if admin()||(roleIs('gm')&&resource.data.actorUid==request.auth.uid);allow write: if false;}
+  match /{doc=**}{allow read,write: if false;}
+ }
 }

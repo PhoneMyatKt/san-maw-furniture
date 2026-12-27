@@ -10,7 +10,7 @@ let refreshSequence=0,queueSequence=0;
 let staffPendingStock=new Map(),staffPendingNew=[],staffPendingReady=false;
 const skuKey=v=>String(v??'').trim().toLowerCase();
 const isManager=()=>role==='gm';
-let gmOrders=null;
+let gmOrders=null,stageFacade=null,staffFacade=null,nextStockSku=null;const stagePendingKey='sanmaw-v360-gm-pending';
 const gmCash=typeof SanMawOpeningCash!=='undefined'?SanMawOpeningCash.makeController({
  root:$('gmOpeningCashPanel'),store:()=>store,serverTime:()=>serverTime(),
  viewer:()=>isManager()&&auth?.currentUser?{role:'gm',key:auth.currentUser.uid+':'+epoch}:null,todayFn:today
@@ -91,7 +91,6 @@ for(const b of document.querySelectorAll('[data-add]'))b.onclick=()=>openEntry(b
 $('closeEntry').onclick=()=>navigate(returnPane==='entry'?(isManager()?'all':'stock'):returnPane);
 $('bottomMore').onclick=()=>{menuExpanded(true);$('workspaceSidebar').scrollIntoView?.({block:'start',behavior:'instant'});};
 
-function publish(tx,canonical){tx.set(view(),{...SanMawCore.staffView(canonical,today()),publishedAt:serverTime()});}
 const ledgerKeys=['stocks','sales','preorders','expenses','purchases','suppliers','workers','approvals'];
 function requireData(d){if(!d.exists)throw Error('POS record missing. No data was reset.');return d.data();}
 function requireLedger(d){
@@ -167,9 +166,14 @@ function renderPendingNewStock(key,cat){
    card.append(details,badge);root.append(card);
  }
 }
+let stageGMPage=0,stageGMFilter="";
 function renderStocks(){
- if(!data)return;const root=$('stocks'),gm=isManager(),key=$('stockSearch').value.trim().toLowerCase(),cat=$('stockFilter').value,rows=data.stocks.filter(s=>(!cat||s.category===cat)&&(!key||String(s.sku).toLowerCase().includes(key)||String(s.name).toLowerCase().includes(key)));
- root.replaceChildren();$('stockResultCount').textContent=rows.length+' of '+data.stocks.length+' products';$('stockRefreshStatus').hidden=gm;renderPendingNewStock(key,cat);if(!rows.length){empty(root,'No confirmed products match your filters.');return;}
+ if(!data)return;const root=$('stocks'),gm=isManager(),key=$('stockSearch').value.trim().toLowerCase(),cat=$('stockFilter').value;let rows=data.stocks.filter(s=>(!cat||s.category===cat)&&(!key||String(s.sku).toLowerCase().includes(key)||String(s.name).toLowerCase().includes(key)));
+ root.replaceChildren();
+ const pager=$('stageNextStockPage');
+ if(gm){const criteria=key+'|'+cat;if(criteria!==stageGMFilter){stageGMFilter=criteria;stageGMPage=0}const total=rows.length,pages=Math.max(1,Math.ceil(total/50));stageGMPage=Math.min(stageGMPage,pages-1);const start=stageGMPage*50;rows=rows.slice(start,start+50);$('stockResultCount').textContent=(total?start+1:0)+'–'+Math.min(start+50,total)+' / '+total+' products';if(pager){pager.disabled=stageGMPage+1>=pages;pager.textContent='Next →';}$('stagePreviousStockPage')&&($('stagePreviousStockPage').disabled=stageGMPage===0);}
+ else{$('stockResultCount').textContent=rows.length+' products on this page';if(pager){pager.disabled=!nextStockSku;pager.textContent='Next →';}}
+ $('stockRefreshStatus').hidden=gm;renderPendingNewStock(key,cat);if(!rows.length){empty(root,'No confirmed products match your filters.');return;}
  if($('stockMode').value==='category'){for(const [category,items] of SanMawPhotos.group(rows)){const sec=make('div');sec.className='sm-stock-group';sec.append(make('h3',category+' ('+items.length+')'));const grid=make('div');grid.className='sm-stock-group-grid';for(const s of items){const card=make('article');card.className='sm-stock-card';card.append(SanMawPhotos.thumbnail(store,s.photoId,{className:'card',label:s.name}));for(const t of [s.name,'SKU: '+s.sku,'Qty: '+s.qty,'Price: '+fmt(s.salePrice),...(gm?['COGS: '+fmt(s.cogs)]:[])])card.append(make('p',t));card.append(editButtons(s));grid.append(card);}sec.append(grid);root.append(sec);}return;}
  const cols=['SKU','Name','Category','Qty','Price',...(gm?['COGS']:[]),'Actions'];
  const {t,body}=recordTable(cols);t.classList.add('stock-table');
@@ -206,20 +210,14 @@ async function settleDeliveryAction(operation,input,button){
  const {saleId,date,paymentType,amount}=input;
  if(!confirm(operation==='collect'?'Record actual collected balance '+fmt(amount)+' on '+date+' via '+paymentType+'?':amount>0?'Collect exact COD balance '+fmt(amount)+' via '+paymentType+' and complete the delivery on '+date+'?':'Mark this already-paid delivery complete on '+date+'? No new receipt.'))return;
  deliverySettlementBusy=true;button.disabled=true;
- const e=epoch,uid=auth.currentUser.uid,requestId=uid+'_'+crypto.randomUUID(),receipt=store.doc('sanmaw_manager_receipts/'+requestId);
+ const e=epoch,uid=auth.currentUser.uid,key='sanmaw-v360-gm-settlement',prior=JSON.parse(localStorage.getItem(key)||'null'),fp=JSON.stringify({uid,operation,input});
  try{
-  await store.runTransaction(async tx=>{
-    const prior=await tx.get(receipt);if(prior.exists){if(prior.data().action!=='sale_delivery_settlement'||prior.data().recordId!==saleId)throw Error('Request ID mismatch.');return;}
-    const raw=requireLedger(await tx.get(main()));
-    const saleIndex=raw.sales.findIndex(s=>s.id===saleId),deliveryIndex=(raw.preorders||[]).findIndex(p=>p.saleId===saleId);
-    if(saleIndex<0)throw Error('Sale no longer exists. Refresh first.');
-    if(operation==='complete'&&deliveryIndex<0)throw Error('Linked delivery no longer exists. Refresh first.');
-    if(Number(raw.sales[saleIndex].remaining||0)!==amount)throw Error('Outstanding balance changed. Refresh and verify before proceeding.');
-    const next=operation==='collect'?SanMawCore.collectSaleBalance(raw,'gm',saleId,{date,paymentType}):SanMawCore.settleSaleDelivery(raw,'gm',saleId,{date,paymentType});
-    next.lastGmDeliveryAction={requestId,saleIndex,deliveryIndex,saleId,date,paymentType,amount,operation};
-    tx.set(main(),next);publish(tx,next);tx.set(receipt,{actorUid:uid,action:'sale_delivery_settlement',recordId:saleId,createdAt:serverTime()});
-  });
-  if(e===epoch){if(await refresh())showFields();status(operation==='collect'?'Balance collected. Sale is paid; delivery status is unchanged.':amount>0?'COD received and delivery completed.':'Delivery completed. No additional receipt.');}
+  if(prior&&prior.fp!==fp)throw Error('Resume previous settlement before another receipt');
+  const pending=prior??{fp,payment:{id:'receipt-'+crypto.randomUUID(),amount,date,method:paymentType}};
+  localStorage.setItem(key,JSON.stringify(pending));
+  if(operation==='collect')await stageFacade.sales.collect(saleId,pending.payment);else await stageFacade.sales.completeDelivery(saleId,date,amount?pending.payment:null);
+  if(!await refresh())throw Error('Verified record refresh failed');
+  localStorage.removeItem(key);status('Settlement confirmed');return;
  }catch(err){if(e===epoch){status('Settlement not confirmed: '+String(err.message||'Unknown error')+'. Refresh and verify before retrying.');}}
  finally{deliverySettlementBusy=false;button.disabled=false;}
 }
@@ -233,7 +231,12 @@ function render(){if(!data)return;const gm=isManager();$('finance').hidden=!gm;i
  table('expenses',[['Date','date'],['Title','title'],['Category','category'],['Amount','amount',fmt]],data.expenses);
  table('workers',[['Worker','name'],['Role','role'],['Attendance','attendance',v=>Object.entries(v||{}).map(([d,s])=>d+': '+s).join(', ')||'Not recorded']],data.workers);
  table('deliveries',[['Delivery due date / အပ်ရမည့်ရက်','pickupDate'],...(gm?[['Actual completed date / အပ်နှံပြီးရက်','completedAt']]:[]),['Customer','custName'],['Address','where'],['Phone','phone'],['Day','day'],['Note','note'],['Payment','remaining',(v,r)=>{if(r.saleId==null)return 'Manual / legacy';const report=gm?r.reportPayment:null,rem=report?report.remaining:Number(v||0);return(rem>0?'COD due: '+fmt(rem):'Paid')+(report?' · as of '+data.to+(report.uncertain?' · receipt date uncertain':''):gm?' · linked sale unavailable':' · As of manager sync');}],['Status','isCompleted',(v,r)=>gm&&r.reportStatus?r.reportStatus:(v?'Completed':r.isArrived?'Arrived':'Pending')],...(gm?[['Action','saleId',(v,r)=>v!=null&&!r.isCompleted?settlementControl('complete',r):'—']]:[])],gm?data.deliveries.filter(d=>!(d.deliveryType==='Custom Order'&&d.completedAt>today())):data.deliveries);
- $('gmOrdersNav').hidden=!gm;if(gm){gmOrders ||= SanMawCustomOrderUI.createController({root:$('gmCustomOrders'),viewer:()=>isManager()&&auth?.currentUser?{role:'gm',key:auth.currentUser.uid+':'+epoch}:null,store:()=>store,serverTime,today,lock:()=>!submitting&&!deliverySettlementBusy,onCommitted:(raw)=>{const range=new FormData($('range')),from=range.get('from'),to=range.get('to');if(!from||!to||from>to)return;++refreshSequence;++queueSequence;data=SanMawCore.snapshot(raw,role,{from,to});data.customOrders=raw.customOrders||[];data.openDeliveryCount=(raw.preorders||[]).filter(p=>!p.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw,null,today()).length;render();showFields();const cash=Number(data.finance?.breakdown?.Cash?.inflow||0)-Number(data.finance?.breakdown?.Cash?.outflow||0);gmCash?.setDate(from===to?from:null,cash,{force:true}).catch(()=>{});refreshQueue().catch(()=>{});},onRefresh:async()=>{if(await refresh())showFields();}});gmOrders.render(data);SanMawCustomOrderUI.deliveryPanel($('gmCustomDelivery'),data,{from:data.from,to:data.to},()=>navigate('orders'),today());}else{gmOrders?.reset();$('gmCustomDelivery').replaceChildren();}
+ $('gmOrdersNav').hidden=!gm;if(gm){gmOrders ||= SanMawCustomOrderUI.createController({root:$('gmCustomOrders'),viewer:()=>isManager()&&auth?.currentUser?{role:'gm',key:auth.currentUser.uid+':'+epoch}:null,store:()=>store,serverTime,today,recordWrite:async ({action,input,orderId,revision,actionId})=>{
+ const key='sanmaw-v360-custom-gm',prior=JSON.parse(localStorage.getItem(key)||'null'),payload={uid:auth.currentUser.uid,action,input,orderId,revision,actionId};
+ if(prior&&JSON.stringify(prior)!==JSON.stringify(payload))throw Error('Previous custom order action pending; resume first');
+ localStorage.setItem(key,JSON.stringify(payload));await stageFacade.custom.transition(orderId,actionId,action,input,revision);
+ const f=new FormData($('range')),r=await stageFacade.load({from:f.get('from'),to:f.get('to')},today());localStorage.removeItem(key);return r.ledger;
+ },lock:()=>!submitting&&!deliverySettlementBusy&&!localStorage.getItem(stagePendingKey),onCommitted:(raw)=>{const range=new FormData($('range')),from=range.get('from'),to=range.get('to');if(!from||!to||from>to)return;++refreshSequence;++queueSequence;data=SanMawCore.snapshot(raw,role,{from,to});data.customOrders=raw.customOrders||[];data.openDeliveryCount=(raw.preorders||[]).filter(p=>!p.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw,null,today()).length;render();showFields();const cash=Number(data.finance?.breakdown?.Cash?.inflow||0)-Number(data.finance?.breakdown?.Cash?.outflow||0);gmCash?.setDate(from===to?from:null,cash,{force:true}).catch(()=>{});refreshQueue().catch(()=>{});},onRefresh:async()=>{if(await refresh())showFields();}});gmOrders.render(data);SanMawCustomOrderUI.deliveryPanel($('gmCustomDelivery'),data,{from:data.from,to:data.to},()=>navigate('orders'),today());}else{gmOrders?.reset();$('gmCustomDelivery').replaceChildren();}
 }
 async function refresh(){
  const e=epoch,seq=++refreshSequence;++queueSequence;
@@ -244,20 +247,17 @@ async function refresh(){
  try{
   if(!from||!to||from>to)throw Error('Invalid date range.');status('Checking selected date range…');
   if(isManager()){
-   const raw=requireLedger(await main().get({source:'server'})); if(!current())return;
-   SanMawCustomOrders.validateLedger(raw);data=SanMawCore.snapshot(raw,role,{from,to});data.customOrders=raw.customOrders||[];
+   stageFacade ||= SanMawRecordFacade.makeBrowserFacade({firebase,store,user:auth.currentUser,role:'gm'});const state=await stageFacade.load({from,to},today());if(!current())return;const raw=state.ledger;data=SanMawCore.snapshot(raw,role,{from,to});data.customOrders=raw.customOrders||[];
    // The Overview represents all pending fulfillment, including overdue or future dates.
    // Keep the detailed delivery list scoped to the selected scheduled date range.
    data.openDeliveryCount=(raw.preorders||[]).filter(p=>!p.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw,null,today()).length;
   } else {
-   const doc=await view().get({source:'server'});if(!current())return;
-   if(!doc.exists)throw Error('Staff view not published. Ask the manager to refresh it.');
-   const v=doc.data();SanMawLedgerValidation.assertStaffProjection(v); if(v.role!=='staff'||v.finance||v.settings||v.stocks.some(s=>privateKeys.some(k=>Object.hasOwn(s,k)))||v.sales.some(s=>privateKeys.some(k=>Object.hasOwn(s,k))||(s.items||[]).some(i=>privateKeys.some(k=>Object.hasOwn(i,k)))))throw Error('Unexpected financial data; stopped.');
-   const within=d=>d>=from&&d<=to;
-   data={...v,sales:v.sales.filter(s=>within(s.date)),expenses:v.expenses.filter(s=>within(s.date)),workers:v.workers.map(w=>({...w,attendance:Object.fromEntries(Object.entries(w.attendance||{}).filter(([d])=>within(d)))})),deliveries:v.deliveries.filter(p=>within(p.pickupDate)),purchases:(v.purchases||[]).filter(p=>within(p.date)),suppliers:v.suppliers||[]};
+   staffFacade ||= SanMawRecordFacade.makeStaffBrowserFacade({firebase,store,user:auth.currentUser,role:'staff'});
+   const r=await staffFacade.load({from,to,today:today(),pageSize:100});if(!current())return;data=r.view;nextStockSku=r.nextSku?[r.nextSku]:null;staffPendingReady=true;
+
   }
   $('dateSummary').textContent=(from===to?from+' · MMT':from+' – '+to+' · MMT')+(to>today()?' · Future-dated records included':'');
-  $('role').textContent=role==='gm'?'GM Mode':ownerStaffMode?'Staff Mode (Admin account)':'Staff Mode';render();$('app').hidden=false;$('app').dataset.mode=isManager()?'gm':'staff';$('menuJump').hidden=false;$('headerMode').textContent=$('role').textContent;$('publishView').hidden=!isManager();$('staffNav').hidden=false;$('gmOverview').hidden=!isManager();pane(staffPane);
+  $('role').textContent=role==='gm'?'GM Mode':ownerStaffMode?'Staff Mode (Admin account)':'Staff Mode';render();$('app').hidden=false;$('app').dataset.mode=isManager()?'gm':'staff';$('menuJump').hidden=false;$('headerMode').textContent=$('role').textContent;$('publishView').hidden=true;$('staffNav').hidden=false;$('gmOverview').hidden=!isManager();pane(staffPane);
   status(isManager()?'Live POS records checked.':'Staff view as of '+(data.publishedAt?.toDate?.().toLocaleString()||'last manager sync')+'. Pending submissions are not yet part of the confirmed ledger.');
   if(isManager()&&$('range').elements.from.value===from&&$('range').elements.to.value===to){
     const cash=Number(data.finance?.breakdown?.Cash?.inflow||0)-Number(data.finance?.breakdown?.Cash?.outflow||0);
@@ -275,42 +275,22 @@ async function pagedQueue(collection,field,value){
 }
 const ownQueue=(collection,uid)=>pagedQueue(collection,'actorUid',uid);
 async function backupLedger(){
- if(!isManager())return;
- const btn=$('downloadLedgerBackup'),e=epoch;btn.disabled=true;btn.textContent='Preparing verified backup…';
+ if(!isManager()||!stageFacade)return;
+ const btn=$('downloadLedgerBackup'),e=epoch,uid=auth.currentUser?.uid;btn.disabled=true;btn.textContent='Preparing verified backup…';
  try{
-  const first=requireLedger(await main().get({source:'server'}));SanMawCustomOrders.validateLedger(first);const backupKeys=[...ledgerKeys,'customOrders','customOrderIds','customSaleWitnesses','customDeliveryWitnesses'],ledger=Object.fromEntries(backupKeys.map(k=>[k,first[k]||[]]));
-  if(typeof SanMawOpeningCash==='undefined')throw Error('Opening cash backup module missing. Refresh the website.');
-  const openingCash=await SanMawOpeningCash.getAll(store);
-  const safeSettings={};for(const k of ['mainCapital','pettyCashTarget'])if(typeof first.settings?.[k]==='number'&&Number.isFinite(first.settings[k]))safeSettings[k]=first.settings[k];
-  const photos={};const ids=[...new Set(ledger.stocks.map(x=>x.photoId).filter(x=>typeof x==='string'&&SanMawPhotos.validId(x)))];
-  // Fetch referenced photographs in batches and fail rather than deliver a silently incomplete backup.
-  for(let i=0;i<ids.length;i+=10)await Promise.all(ids.slice(i,i+10).map(async id=>{
-    const snap=await store.doc('sanmaw_stock_photos/'+id).get({source:'server'});
-    if(!snap.exists||!SanMawPhotos.validPhoto(snap.data().jpeg))throw Error('A referenced product photo could not be backed up.');
-    photos[id]=snap.data().jpeg;
-  }));
-  // Verify referenced image bytes did not change while the snapshot was assembled.
-  for(let i=0;i<ids.length;i+=10)await Promise.all(ids.slice(i,i+10).map(async id=>{const snap=await store.doc('sanmaw_stock_photos/'+id).get({source:'server'});if(!snap.exists||snap.data().jpeg!==photos[id])throw Error('Product photo changed during backup; retry after save.');}));
-  const latest=requireLedger(await main().get({source:'server'}));
-  const latestOpeningCash=await SanMawOpeningCash.getAll(store);
-  // Firestore maps need not be enumerated in the same field order each read.
-  // Compare actual ledger data rather than the serialization's object-key order.
-  const stable=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
-  SanMawCustomOrders.validateLedger(latest);const latestLedger=Object.fromEntries(backupKeys.map(k=>[k,latest[k]||[]]));if((first.lastCustomNumericId??SanMawCustomOrders.RESERVED_ID)!==(latest.lastCustomNumericId??SanMawCustomOrders.RESERVED_ID))throw Error('Custom order state changed during backup.');
-  const latestSettings={};for(const k of ['mainCapital','pettyCashTarget'])if(typeof latest.settings?.[k]==='number'&&Number.isFinite(latest.settings[k]))latestSettings[k]=latest.settings[k];
-  if(e!==epoch||!isManager())throw Error('Account changed during backup; sign in again.');
-  const changed=backupKeys.filter(k=>stable(ledger[k])!==stable(latestLedger[k]));
-  if(changed.length||stable(safeSettings)!==stable(latestSettings))throw Error('POS changed during backup ('+(changed.join(', ')||'financial settings')+'); retry after the current save.');
-  if(stable(openingCash)!==stable(latestOpeningCash))throw Error('Opening cash changed during backup; retry after the current save.');
-  const bundle={schema:'san-maw-ledger-backup-v3',customOrderState:{lastCustomNumericId:first.lastCustomNumericId??SanMawCustomOrders.RESERVED_ID},createdAt:new Date().toISOString(),businessDate:today(),ledger,financialSettings:safeSettings,photos,counts:Object.fromEntries(backupKeys.map(k=>[k,ledger[k].length])),openingCash,openingCashCount:openingCash.length};
-  SanMawLedgerValidation.assertBackupPrivacy(bundle);
+  const file=$('previousRecordBackup')?.files?.[0];let previous=null;
+  if(file){btn.textContent='Checking previous backup…';previous=JSON.parse(await file.text());await stageFacade.validateBackup(previous);}
+  const bundle=await stageFacade.backup({businessDate:today(),previous,onProgress:msg=>{if(e===epoch)btn.textContent=msg;}});
+  if(e!==epoch||auth.currentUser?.uid!==uid||!isManager())throw Error('Account changed during backup; sign in again.');
   const blob=new Blob([JSON.stringify(bundle)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');
-  a.href=url;a.download='San-Maw-POS-Backup-'+bundle.businessDate+'-'+bundle.createdAt.slice(11,19).replaceAll(':','')+'Z.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  status('Verified POS backup downloaded. Keep it in a private folder.');
+  a.href=url;a.download='San-Maw-POS-v4-Backup-'+bundle.businessDate+'-'+new Date().toISOString().slice(11,19).replaceAll(':','')+'Z.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  status('Verified v4 backup downloaded. '+bundle.photoStats.reused+' unchanged photos reused; '+bundle.photoStats.fetched+' fetched. Keep it private.');
  }catch(err){if(e===epoch)status('Backup failed: '+String(err.message||err));}
  finally{btn.disabled=false;btn.textContent='Download data backup';}
 }
 $('downloadLedgerBackup').onclick=backupLedger;
+const backupOptions=make('details');backupOptions.className='metric-note';const summary=make('summary','Backup photo reuse (optional)');const label=make('label','Select a previous verified v4 backup');const input=make('input');input.type='file';input.accept='application/json,.json';input.id='previousRecordBackup';label.append(input);backupOptions.append(summary,label,make('p','Unchanged verified photos are reused; the download still contains a complete backup. Leave empty for an independent full backup.'));$('downloadLedgerBackup').after(backupOptions);
+
 
 const terminalStatus=s=>s==='accepted'||s==='rejected';
 async function dismissOwnProcessed(collection,docId,button){
@@ -340,14 +320,14 @@ async function refreshQueue(refreshCurrent=()=>true){
  const e=epoch,seq=++queueSequence,uid=auth.currentUser.uid,gm=isManager();
  const current=()=>e===epoch&&seq===queueSequence&&refreshCurrent();
  let docs=[];
- if(gm){const [normal,stock]=await Promise.all([pagedQueue(entries(),'status','pending'),pagedQueue(stockApprovals(),'status','pending')]);docs=[...normal.map(doc=>({doc,source:entries()})),...stock.map(doc=>({doc,source:stockApprovals()}))];}
- else{const [normal,stock]=await Promise.all([ownQueue(entries(),uid),ownQueue(stockApprovals(),uid)]);docs=[...normal.map(doc=>({doc,source:entries()})),...stock.map(doc=>({doc,source:stockApprovals()}))].filter(({doc})=>!doc.data().staffDismissedAt);}
+ const rows=gm?await stageFacade.approvals.list():await staffFacade.requests.list();
+ docs=rows.map(row=>({doc:{id:row.id,data:()=>({...row,submittedAt:row.createdAt})},source:null}));
  if(!current())return;
  if(!gm){assignStaffPending(docs);if(data)renderStocks();}
  const root=$('queue');root.replaceChildren();$('queueHint').textContent=gm?'Review staff submissions, including stock edits/deletes. Accepting updates the ledger and staff view together.':'Pending requests remain visible. Approved / Rejected requests can be removed from your list; audit history is retained.';
- const count=docs.filter(({doc})=>doc.data().status==='pending').length;$('queueCount').textContent=String(count);$('queueCount').hidden=count===0;$('mobileQueueCount').textContent=String(count);$('mobileQueueCount').hidden=count===0;$('pendingTotal').textContent=String(count);if(!docs.length){empty(root,'No submissions.');return;}
+ const count=docs.filter(({doc})=>['pending','processing'].includes(doc.data().status)).length;$('queueCount').textContent=String(count);$('queueCount').hidden=count===0;$('mobileQueueCount').textContent=String(count);$('mobileQueueCount').hidden=count===0;$('pendingTotal').textContent=String(count);if(!docs.length){empty(root,'No submissions.');return;}
  for(const {doc,source} of docs){
-   const row=doc.data(),card=make('section'),label=row.status==='accepted'?'Approved':row.status==='rejected'?'Rejected':'Pending';
+   const row=doc.data(),card=make('section'),label=row.status==='accepted'?'Approved':row.status==='rejected'?'Rejected':row.status==='processing'?'Processing':'Pending';
    const heading=make('div');heading.className='request-heading';const title=make('strong',(labels[row.action]||row.action)+(stockChange(row.action)?' · '+String(row.payload.targetSku):''));const badge=make('span',label);badge.className='request-badge '+row.status;heading.append(title,badge);card.append(heading);const meta=make('small',(stockChange(row.action)?'GM / Admin approval · ':'')+(row.submittedAt?.toDate?.().toLocaleString()||''));meta.className='request-time';card.append(meta);
    const safePayload={...row.payload};
    if(stockChange(row.action)){
@@ -366,53 +346,17 @@ async function refreshQueue(refreshCurrent=()=>true){
    }
    if(safePayload.jpeg&&SanMawPhotos.validPhoto(safePayload.jpeg)){const img=make('img');img.alt='Submitted product photo';img.src=SanMawPhotos.validSrc(safePayload.jpeg);img.style.cssText='max-width:150px;border-radius:8px;display:block;margin-top:8px';card.append(img);}
    if(row.reason)card.append(make('p',row.reason));
-   if(gm&&row.status==='pending'){
-    const accept=make('button','Approve'),reject=make('button','Reject');reject.className='reject';
-    const process=async approve=>{accept.disabled=reject.disabled=true;try{if(stockChange(row.action))await resolveStockRequest(doc.id,approve,approve?accept:reject);else await resolveEntry(doc.id,approve,approve?accept:reject);}finally{accept.disabled=reject.disabled=false;}};
+   if(gm&&['pending','processing'].includes(row.status)){
+    const accept=make('button',row.status==='processing'?'Resume approval':'Approve'),reject=make('button','Reject');reject.className='reject';
+    const process=async approve=>{if(!confirm(approve?'Approve and apply this verified request?':'Reject this request?'))return;accept.disabled=reject.disabled=true;try{if(approve)await stageFacade.approvals.apply(doc.id);else await stageFacade.approvals.reject(doc.id,'Rejected by manager');await refresh();showFields();}catch(e){status('Approval not confirmed: '+String(e.message||e));}finally{accept.disabled=reject.disabled=false;}};
+    if(row.status==='processing')reject.hidden=true;
     accept.onclick=()=>process(true);reject.onclick=()=>process(false);card.append(accept,reject);
-   }else if(!gm&&row.actorUid===uid&&terminalStatus(row.status)){
-    const dismiss=make('button','ဖယ်ရှားရန် (Remove)');dismiss.className='secondary';dismiss.title='Staff list only; audit record retained';dismiss.onclick=()=>dismissOwnProcessed(source,doc.id,dismiss);card.append(dismiss);
+   }else if(!gm&&row.actorUid===uid&&terminalStatus(row.status)){const dismiss=make('button','Dismiss reviewed request');dismiss.type='button';dismiss.className='secondary';dismiss.onclick=async()=>{try{await staffFacade.requests.dismiss(doc.id);await refreshQueue();}catch(e){status('Dismiss not confirmed: '+String(e.message||e));}};card.append(dismiss);
    }
    root.append(card);
  }
 }
-function staffInput(action,p,photoId){const {jpeg,...rest}=p;if(action==='sale')return {...rest,items:Array.isArray(p.items)?p.items.map(({sku,qty,unitPrice})=>({sku,qty,unitPrice})):[{sku:p.sku,qty:p.qty,unitPrice:p.unitPrice}]};if(action==='stock'&&jpeg){if(!SanMawPhotos.validPhoto(jpeg))throw Error('Invalid product photo.');return {...rest,photoId};}return rest;}
-function storePhoto(tx,action,input,id){if(action==='stock'&&input.jpeg){if(!SanMawPhotos.validPhoto(input.jpeg)||!SanMawPhotos.validId(id))throw Error('Invalid product photo.');tx.set(store.doc('sanmaw_stock_photos/'+id),{jpeg:input.jpeg,updatedAt:serverTime()});}}
-async function resolveEntry(id,accept,button){
- if(!isManager()||!confirm(accept?'Accept verified staff submission?':'Reject staff submission?'))return;
- button.disabled=true;const uid=auth.currentUser.uid,ref=entries().doc(id);
- try{await store.runTransaction(async tx=>{
-  const row=requireData(await tx.get(ref));if(row.status!=='pending')throw Error('Already processed.');
-  if(!accept){tx.update(ref,{status:'rejected',processedBy:uid,processedAt:serverTime(),reason:'Rejected by manager'});return;}
-  const raw=requireLedger(await tx.get(main())), recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,'staff',row.action,staffInput(row.action,row.payload,id),recordId);
-  next.lastStaffEntryApproval={id,action:row.action,recordId};if(row.action==='attendance')next.lastGmAttendance={index:raw.workers.findIndex(w=>String(w.id)===String(row.payload.workerId)),date:row.payload.date,status:row.payload.status,recordId};
-  storePhoto(tx,row.action,row.payload,id);tx.set(main(),next);publish(tx,next);tx.update(ref,{status:'accepted',processedBy:uid,processedAt:serverTime(),recordId});
- });status('Submission processed.');if(await refresh())showFields();}catch(err){status('Could not process: '+String(err.message||'Unknown error'));}finally{button.disabled=false;}
-}
-async function resolveStockRequest(id,approve,button){
- if(!isManager()||!confirm(approve?'Approve this verified stock correction?':'Reject this stock correction?'))return;
- const e=epoch,uid=auth.currentUser.uid,ref=stockApprovals().doc(id);button.disabled=true;
- try{
-  await store.runTransaction(async tx=>{
-   const row=requireData(await tx.get(ref));if(row.status!=='pending'||!stockChange(row.action))throw Error('Already processed or invalid stock request.');
-   if(approve){
-    const raw=requireLedger(await tx.get(main())),idx=raw.stocks.findIndex(s=>s.sku===row.payload.targetSku);
-    const photoId='req_'+id.replace(/[^A-Za-z0-9_-]/g,'').slice(-70);
-    const next=SanMawCore.applyStockChange(raw,'gm',row.action,row.payload,photoId);
-    if(row.payload.jpeg){
-     if(!SanMawPhotos.validPhoto(row.payload.jpeg)||!SanMawPhotos.validId(photoId))throw Error('Invalid product photo.');
-     tx.set(store.doc('sanmaw_stock_photos/'+photoId),{jpeg:row.payload.jpeg,updatedAt:serverTime()});
-    }
-    next.lastStockApproval={id,index:idx,action:row.action};
-    tx.set(main(),next);publish(tx,next);
-   }
-   tx.update(ref,{status:approve?'accepted':'rejected',processedBy:uid,processedAt:serverTime(),reason:approve?'Approved by GM':'Rejected by GM'});
-  });
-  if(e===epoch){if(await refresh())showFields();status('Stock request '+(approve?'approved':'rejected')+'.');}
- }catch(err){if(e===epoch){status('Could not process stock request: '+String(err.message||'Unknown error'));}}
- finally{button.disabled=false;}
-}
-$('publishView').onclick=async()=>{if(!isManager())return;try{await store.runTransaction(async tx=>{const raw=requireLedger(await tx.get(main()));publish(tx,raw);});status('Staff view published.');await refresh();}catch(err){status('Refresh staff view failed.');}};
+$('publishView').onclick=()=>refresh();
 function field(name,label,{type='text',value='',options,optional=false}={}){const l=make('label',label), x=make(options?'select':'input');x.name=name;x.required=!optional;if(options){for(const o of options){const opt=make('option',typeof o==='object'?o.label:o);opt.value=typeof o==='object'?o.value:o;x.append(opt);}}else{x.type=type;x.value=value;if(type==='number'){x.min='0'; x.step='any';}}l.append(x);return l;}
 const MAX_SALE_LINES=10;
 function validatedSaleCart(rows,stocks){
@@ -430,49 +374,63 @@ function validatedSaleCart(rows,stocks){
  if(!Number.isFinite(total)||total<=0||total>1e12)throw Error('Order total is invalid or too large.');
  return {items,total};
 }
-function buildSaleCart(root,onChange){
+let stageCartCache=new Map();
+function stageSaleStocks(){const m=new Map((data?.stocks||[]).map(r=>[r.sku,r]));for(const [k,v] of stageCartCache)m.set(k,v);return [...m.values()]}
+function buildSaleCart(root,onChange){stageCartCache=new Map();
  const cart=make('section');cart.id='saleCart';cart.className='sale-cart';
  const top=make('div');top.className='sale-cart-heading';const heading=make('h3','Order items'),counter=make('small');counter.id='saleCartCount';
  const add=make('button','+ Add product');add.type='button';add.className='secondary';add.id='addSaleLine';top.append(heading,counter,add);cart.append(top);
  const rows=make('div');rows.id='saleCartRows';cart.append(rows);
  const warning=make('p');warning.id='saleCartFeedback';warning.className='metric-note';warning.setAttribute('aria-live','polite');cart.append(warning);root.append(cart);
- const available=data.stocks.filter(x=>Number(x.qty)>0);
+ const available=stageSaleStocks().filter(x=>Number(x.qty)>0);
  const entries=()=>Array.from(rows.children);
  const selected=()=>new Set(entries().map(r=>r.cartInputs.sku.value));
  const update=()=>{
   const used=selected();
   for(const row of entries()){
-   const f=row.cartInputs,st=data.stocks.find(x=>x.sku===f.sku.value);
+   const f=row.cartInputs,st=stageSaleStocks().find(x=>x.sku===f.sku.value);
    f.qty.max=String(st?.qty??0);
    for(const opt of f.sku.options)opt.disabled=opt.value!==f.sku.value&&used.has(opt.value);
    f.remove.disabled=rows.children.length===1;
    f.subtotal.textContent='Subtotal: '+fmt(Math.max(0,Number(f.qty.value||0)*Number(f.price.value||0)));
   }
-  counter.textContent=rows.children.length+' / '+MAX_SALE_LINES+' products';add.disabled=rows.children.length>=MAX_SALE_LINES||!available.some(st=>!used.has(st.sku));
+  counter.textContent=rows.children.length+' / '+MAX_SALE_LINES+' products';add.disabled=rows.children.length>=MAX_SALE_LINES;
   let total=0;
-  try{total=validatedSaleCart(rows,data.stocks).total;warning.textContent='';}
+  try{total=validatedSaleCart(rows,stageSaleStocks()).total;warning.textContent='';}
   catch(err){warning.textContent=err.message;total=entries().reduce((sum,r)=>sum+Math.max(0,Number(r.cartInputs.qty.value||0)*Number(r.cartInputs.price.value||0)),0);}
   onChange(total);
  };
  const addRow=()=>{
   const used=selected(),next=available.find(x=>!used.has(x.sku));
-  if(!next||rows.children.length>=MAX_SALE_LINES)return;
+  if(rows.children.length>=MAX_SALE_LINES)return;
   const row=make('div');row.className='sale-cart-line';
-  const skuLabel=field('cartSku','Product',{options:available.map(st=>({value:st.sku,label:st.sku+' · '+st.name+' ('+st.qty+' left)'}))}),sku=skuLabel.querySelector('select');
+  const skuLabel=field('cartSku','Product',{options:[{value:'',label:'Search or choose product'},...available.slice(0,50).map(st=>({value:st.sku,label:st.sku+' · '+st.name+' ('+st.qty+' left)'}))]}),sku=skuLabel.querySelector('select');
   const quantityLabel=field('cartQty','Qty',{type:'number',value:'1'}),qty=quantityLabel.querySelector('input');
-  const priceLabel=field('cartPrice','Unit price (Ks)',{type:'number',value:String(next.salePrice??'')}),price=priceLabel.querySelector('input');
+  const priceLabel=field('cartPrice','Unit price (Ks)',{type:'number',value:String(next?.salePrice??'')}),price=priceLabel.querySelector('input');
   // Cart is serialized explicitly, so repeating form control names never overwrite another item's data.
   for(const input of [sku,qty,price])input.removeAttribute('name');
-  sku.value=next.sku;qty.min='1';qty.step='1';price.min='0.000001';
+  if(next&&!Array.from(sku.options).some(o=>o.value===next.sku)){const o=make('option',next.sku+' · '+next.name);o.value=next.sku;sku.append(o);}sku.value=next?.sku??'';qty.min='1';qty.step='1';price.min='0.000001';
   const remove=make('button','Remove');remove.type='button';remove.className='secondary';remove.setAttribute('aria-label','Remove product');
-  const subtotal=make('small');subtotal.className='cart-line-total';row.append(skuLabel,quantityLabel,priceLabel,remove,subtotal);
+  const subtotal=make('small');subtotal.className='cart-line-total';const searchLabel=make('label','Search by SKU or name'),search=make('input');search.type='search';search.placeholder='Type SKU or name';searchLabel.append(search);
+  let searchSeq=0,searchTimer=null;
+  search.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(async()=>{const seq=++searchSeq,term=search.value.trim(),previous=sku.value,uid=auth?.currentUser?.uid;try{
+    let matches;if(isManager()){const k=term.toLowerCase();matches=stageSaleStocks().filter(st=>Number(st.qty)>0&&(!k||st.sku.toLowerCase().includes(k)||st.name.toLowerCase().includes(k))).slice(0,50)}else{
+      if(!staffFacade||!term)return;const [a,b]=await Promise.all([staffFacade.inventory.page({size:30,field:'sku',prefix:term}),staffFacade.inventory.page({size:30,field:'name',prefix:term})]);matches=[...new Map([...a.rows,...b.rows].filter(st=>Number(st.qty)>0).map(st=>[st.sku,st])).values()].slice(0,50);
+    }
+    if(seq!==searchSeq||auth?.currentUser?.uid!==uid||!row.isConnected)return;
+    const current=stageSaleStocks().find(st=>st.sku===previous);for(const st of matches){const {id,...safe}=st;if(!isManager())stageCartCache.set(st.sku,safe)}
+    const visible=[...new Map([...(current?[current]:[]),...matches].map(st=>[st.sku,st])).values()];
+    const blank=make('option','Choose product');blank.value='';sku.replaceChildren(blank);for(const st of visible){const opt=make('option',st.sku+' · '+st.name+' ('+st.qty+' left)');opt.value=st.sku;sku.append(opt)}
+    sku.value=previous;update();
+  }catch(e){warning.textContent='Search not confirmed: '+String(e.message||e)}},300)});
+ row.append(searchLabel,skuLabel,quantityLabel,priceLabel,remove,subtotal);
   row.cartInputs={sku,qty,price,remove,subtotal};rows.append(row);
-  sku.addEventListener('change',()=>{const st=data.stocks.find(x=>x.sku===sku.value);price.value=String(st?.salePrice??'');update();});
+  sku.addEventListener('change',()=>{const st=stageSaleStocks().find(x=>x.sku===sku.value);price.value=String(st?.salePrice??'');update();});
   for(const x of [qty,price]){x.addEventListener('change',update);x.addEventListener('input',update);}
   remove.onclick=()=>{if(rows.children.length<=1)return;row.remove();update();};update();
  };
  add.onclick=addRow;
- if(available.length)addRow();else{add.disabled=true;counter.textContent='0 / '+MAX_SALE_LINES+' products';warning.textContent='No in-stock products available.';onChange(0);}
+ addRow();
  return {rows,update};
 }
 function showFields(){const a=$('action').value,root=$('fields');root.replaceChildren();if(!data)return;const append=(n,l,o)=>root.append(field(n,l,o));const d=()=>({type:'date',value:today()});const n=()=>({type:'number'});$('entryTitle').textContent=a==='stock_edit'?'Edit product / Stock ပြင်ရန်':a==='stock_delete'?'Delete product / Stock ဖျက်ရန်':'စာရင်းအသစ်သွင်းရန်';
@@ -500,7 +458,7 @@ function showFields(){const a=$('action').value,root=$('fields');root.replaceChi
  }else if(a==='purchase'){append('date','Date',d());append('title','ကုန်ပစ္စည်းအမည်');append('supplier','Supplier',{optional:true});append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='supplier'){append('name','Supplier name');append('phone','Phone');}else if(a==='expense'){append('date','Date',d());append('title','Title');append('category','Category');append('amount','Amount (Ks)',n());append('paymentType','Payment',{options:pay});}else if(a==='attendance'){append('date','Date',d());append('workerId','Worker',{options:data.workers.map(w=>({value:String(w.id),label:w.name}))});append('status','Status',{options:[{value:'present',label:'တက်ရောက် (Present)'},{value:'absent',label:'ပျက်ကွက် (Absent)'},{value:'leave',label:'နေ့ဝက် (Half day)'}]});}else{append('pickupDate','Pickup date',d());append('custName','Customer');append('phone','Phone',{optional:true});append('where','Where');append('day','Delivery day / time (optional)',{optional:true});append('note','Note',{optional:true});}}
 async function submitRecord(e){if(!role||!data||!await requireSession())return;const action=$('action').value,input=Object.fromEntries(new FormData(e.target));const photo=input.photo;delete input.photo;if(action==='delivery'&&!Object.hasOwn(input,'day'))input.day='';if(action==='sale'){
  let total=0;
- try{const cart=validatedSaleCart($('saleCartRows'),data.stocks);input.items=cart.items;total=cart.total;}
+ try{const cart=validatedSaleCart($('saleCartRows'),stageSaleStocks());input.items=cart.items;total=cart.total;}
  catch(err){$('recordStatus').textContent=String(err.message||'Invalid order items.');return;}
  delete input.sku;delete input.qty;delete input.unitPrice;
  if(input.fulfillment==='delivery'){
@@ -516,39 +474,75 @@ if((action==='stock'||action==='stock_edit')&&photo?.size){$('save').disabled=tr
  }for(const k of ['qty','salePrice','unitPrice','cogs','deposit','amount'])if(k in input)input[k]=Number(input[k]);const fingerprint=JSON.stringify({action,input});if(pending&&pending.fingerprint!==fingerprint){$('recordStatus').textContent='Previous write outcome uncertain. Refresh and verify before entering a different record.';return;}if(!confirm(stockChange(action)?(action==='stock_delete'?'Delete '+stockTarget.name+' ('+stockTarget.sku+')? Only unsold items are eligible.':'Save edits to '+stockTarget.name+' ('+stockTarget.sku+')?'):'Save this confirmed '+action+' record?'))return;if(!pending)pending={fingerprint,requestId:crypto.randomUUID()};$('save').disabled=true;
 try{
  const uid=auth.currentUser.uid,requestId=pending.requestId;
- if(!isManager()&&(stockChange(action)||action==='stock')){
-   const [normal,changes]=await Promise.all([ownQueue(entries(),uid),ownQueue(stockApprovals(),uid)]);
-   const own=[...normal.map(doc=>({doc})),...changes.map(doc=>({doc}))];assignStaffPending(own);if(data)renderStocks();
-   const k=skuKey(stockChange(action)?input.targetSku:input.sku),existing=own.some(({doc})=>{const r=doc.data();return doc.id!==uid+'_'+requestId&&r.status==='pending'&&(stockChange(r.action)?skuKey(r.payload?.targetSku)===k:r.action==='stock'&&skuKey(r.payload?.sku)===k);});
-   if(existing){pending=null;$('recordStatus').textContent='This stock already has a Pending approval request. Wait for approval/rejection before requesting again.';return;}
+ if(!isManager()){
+   if(!staffFacade)throw Error('Staff session required');
+   const key='sanmaw-v360-staff-pending',prior=JSON.parse(localStorage.getItem(key)||'null'),r=prior??{uid,fingerprint,id:requestId,action,payload:input};
+   if(r.uid!==uid||r.fingerprint!==fingerprint)throw Error('Resume previous exact request first');
+   localStorage.setItem(key,JSON.stringify(r));
+   await staffFacade.requests.submit(r.id,r.action,r.payload);
+   localStorage.removeItem(key);pending=null;await refresh();pane('queue');$('staffOutcome').textContent='Submitted for review. No confirmed stock or profit has changed.';$('staffOutcome').hidden=false;return;
  }
- if(isManager()&&stockChange(action)){
-  const id=uid+'_'+requestId, receipt=store.doc('sanmaw_gm_stock_actions/'+id);
-  await store.runTransaction(async tx=>{
-   const prior=await tx.get(receipt);if(prior.exists){if(prior.data().action!==action||prior.data().payload.targetSku!==input.targetSku)throw Error('Request ID mismatch.');return;}
-   const raw=requireLedger(await tx.get(main())),idx=raw.stocks.findIndex(s=>s.sku===input.targetSku),photoId='gm_'+requestId;
-   const next=SanMawCore.applyDirectStockChange(raw,'gm',action,input,photoId);
-   if(input.jpeg){if(!SanMawPhotos.validPhoto(input.jpeg)||!SanMawPhotos.validId(photoId))throw Error('Invalid product photo.');tx.set(store.doc('sanmaw_stock_photos/'+photoId),{jpeg:input.jpeg,updatedAt:serverTime()});}
-   next.lastGmStockAction={id,index:idx,action};
-   tx.set(main(),next);publish(tx,next);tx.set(receipt,{actorUid:uid,action,payload:input,processedAt:serverTime()});
-  });
-  $('recordStatus').textContent=action==='stock_delete'?'Stock deleted. Audit record saved.':'Stock updated. Audit record saved.';
- }else if(isManager()){
-  // An idempotency marker is stored in the same transaction as canonical data; retries cannot duplicate a sale.
-  const receipt=store.doc('sanmaw_manager_receipts/'+uid+'_'+requestId);
-  await store.runTransaction(async tx=>{const r=await tx.get(receipt);if(r.exists){if(r.data().action!==action)throw Error('Request ID mismatch.');return;}const raw=requireLedger(await tx.get(main())),recordId=SanMawCore.nextRecordId(raw),next=SanMawCore.addRecord(raw,role,action,staffInput(action,input,requestId),recordId);if(action==='attendance')next.lastGmAttendance={index:raw.workers.findIndex(w=>String(w.id)===String(input.workerId)),date:input.date,status:input.status,recordId};storePhoto(tx,action,input,requestId);tx.set(main(),next);publish(tx,next);tx.set(receipt,{actorUid:uid,action,recordId,createdAt:serverTime()});});
-  $('recordStatus').textContent='Confirmed and saved to POS.';
- }else{
-  const ref=(stockChange(action)?stockApprovals():entries()).doc(uid+'_'+requestId);await store.runTransaction(async tx=>{const existing=await tx.get(ref);if(existing.exists){if(existing.data().action!==action)throw Error('Request ID mismatch.');return;}tx.set(ref,{actorUid:uid,action,payload:input,status:'pending',submittedAt:serverTime()});});
-  $('recordStatus').textContent=stockChange(action)?'Submitted. GM / Admin approval တောင်းဆိုပြီးပါပြီ။ Original Stock မပြောင်းသေးပါ။':'Submitted. Awaiting manager review; not yet included in profit or confirmed stock.';
+ if(!stageFacade)throw Error('Manager access required');
+ const prior=JSON.parse(localStorage.getItem(stagePendingKey)||'null');
+ let staged=prior;
+ if(staged&&(staged.uid!==uid||staged.fingerprint!==fingerprint)){throw Error('Resume previous pending action first');}
+ if(!staged){
+   if(action==='sale')staged={uid,fingerprint,action,intent:stageFacade.prepareSale(input,'sale-'+requestId,'receipt-'+requestId)};
+   else if(action==='expense'||action==='purchase')staged={uid,fingerprint,action,id:requestId,input};
+   else{
+    const raw=stageFacade.getLedger();let intent=null;
+    if(action==='stock'){const id='stock-'+requestId,photo=input.jpeg?{id:'photo-'+requestId,jpeg:input.jpeg}:null;intent={kind:'stocks',id,change:'change-'+requestId,op:'create',revision:0,data:{...input,photoId:photo?.id??''},photo};}
+    else if(stockChange(action)){
+      const old=raw.stocks.find(st=>st.sku===input.targetSku);if(!old||JSON.stringify(SanMawCore.stockFingerprint(old))!==JSON.stringify(input.before)||Number(old.cogs)!==Number(input.beforeCogs))throw Error('Stock changed; refresh and review');
+      const photo=input.jpeg?{id:'photo-'+requestId,jpeg:input.jpeg}:null;
+      intent={kind:'stocks',id:old.id,change:'change-'+requestId,op:action==='stock_delete'?'archive':'edit',revision:old.revision,data:{...input,photoId:photo?.id??(input.removePhoto?'':old.photoId||'')},photo};
+    }else if(action==='supplier')intent={kind:'suppliers',op:'create',id:'supplier-'+requestId,data:input};
+    else if(action==='attendance'){const w=raw.workers.find(x=>String(x.id)===String(input.workerId));if(!w)throw Error('Worker changed; refresh');intent={kind:'attendance',id:w.id,change:'attendance-'+requestId,date:input.date,status:input.status,revision:w.attendanceRevisions?.[input.date]??0};}
+    else if(action==='delivery')intent={kind:'standalone',id:'deli-'+requestId,change:'change-'+requestId,op:'create',revision:0,data:input};
+    else throw Error('Action not available in this version');
+    staged={uid,fingerprint,action:'mutation',intent};
+   }
+   localStorage.setItem(stagePendingKey,JSON.stringify(staged));
  }
- pending=null;await refresh();if(!isManager()){if(stockChange(action)||action==='stock'){stockTarget=null;$('action').value='stock';pane('stock');}else pane('queue');$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;}else if(action==='sale'&&input.fulfillment==='delivery'){$('staffOutcome').textContent='Sale saved. Linked delivery scheduled for '+input.deliveryDate+'. Select that date in Delivery List to view it.';$('staffOutcome').hidden=false;}else if(stockChange(action)){$('staffOutcome').textContent=$('recordStatus').textContent;$('staffOutcome').hidden=false;stockTarget=null;$('action').value='stock';pane('stock');}showFields();
+ await resumeStagedGM();
+ return;
 }catch(err){
  const msg=String(err.message||'error'),code=String(err.code||'');
  const definite=['permission-denied','invalid-argument','already-exists','failed-precondition','not-found'].includes(code)||/PERMISSION_DENIED|permission-denied|INVALID_ARGUMENT|^invalid-|^duplicate-|^unknown-|^insufficient-stock$|^existing-attendance-requires-owner-review$|^stock-has-sales$|^stock-changed-reopen-request$|^stock-cost-changed-reopen$/.test(msg);
  if(definite){pending=null;$('recordStatus').textContent='Not saved: '+msg+'. Correct the form and try again.';}
  else $('recordStatus').textContent='Not confirmed: '+msg+'. If network failed, retry the same record.';
 }finally{$('save').disabled=false;}}
+async function resumeStagedGM(){
+ const staged=JSON.parse(localStorage.getItem(stagePendingKey)||'null');
+ if(!staged||!stageFacade||!isManager()||staged.uid!==auth.currentUser?.uid){$('recordStatus').textContent='No pending entry to resume.';return;}
+ try{
+   if(staged.action==='sale'){const reply=await stageFacade.submitPreparedSale(staged.intent);if(!reply.posted||reply.recoveryPending)throw Error('Sale recovery needs retry');}
+   else if(staged.action==='mutation')await stageFacade.applyMutation(staged.intent);else await stageFacade.catalog.addOutflow(staged.action==='expense'?'expenses':'purchases',staged.id,staged.input);
+   if(!await refresh())throw Error('Refresh verified records before continuing');
+   localStorage.removeItem(stagePendingKey);pending=null;$('recordStatus').textContent='Confirmed and saved to POS.';showFields();
+ }catch(e){$('recordStatus').textContent='Operation retained for safe retry: '+String(e.message||e);}
+}
+document.addEventListener('DOMContentLoaded',()=>{function renderRecovery(){const b=$('stageResumeGM');if(!b)return;try{const r=JSON.parse(localStorage.getItem(isManager()?stagePendingKey:'sanmaw-v360-staff-pending')||'null');b.hidden=!(role&&auth?.currentUser?.uid&&r?.uid===auth.currentUser.uid)}catch{b.hidden=true}}renderRecovery();setInterval(renderRecovery,1000);$('stageResumeGM').onclick=async()=>{
+ if(isManager())return resumeStagedGM();
+ const key='sanmaw-v360-staff-pending',r=JSON.parse(localStorage.getItem(key)||'null');if(!r||!staffFacade||r.uid!==auth?.currentUser?.uid)return;
+ try{await staffFacade.requests.submit(r.id,r.action,r.payload);localStorage.removeItem(key);pending=null;await refresh();pane('queue');}catch(e){status('Request retained: '+String(e.message||e));}
+ };
+ const controls=$('stockSearch').closest('.stock-controls'),next=make('button','Next →'),previous=make('button','← Previous'),scope=make('select'),label=make('label','Search by');
+ next.type=previous.type='button';next.id='stageNextStockPage';previous.id='stagePreviousStockPage';scope.id='stageStaffSearchField';
+ for(const [value,name] of [['sku','SKU starts with'],['name','Name starts with']]){const opt=make('option',name);opt.value=value;scope.append(opt)}label.append(scope);controls.append(label,previous,next);
+ let cursor=null,history=[],serial=0,searchTimer=null;
+ async function staffPage(reset=false,back=false){if(!staffFacade||isManager()||!data)return;const seq=++serial,uid=auth?.currentUser?.uid;try{
+ if(reset){cursor=null;history=[]}else if(back){cursor=history.pop()??null}else{if(!nextStockSku)return;history.push(cursor);cursor=nextStockSku}
+ const page=await staffFacade.inventory.page({size:50,field:scope.value,prefix:$('stockSearch').value,cursor});
+ if(seq!==serial||auth?.currentUser?.uid!==uid||!data)return;
+ data.stocks=page.rows.map(({id,...r})=>r);nextStockSku=page.next;previous.disabled=!history.length;renderStocks();
+ }catch(e){status('Stock search not confirmed: '+String(e.message||e));}}
+ previous.onclick=()=>{if(isManager()){stageGMPage=Math.max(0,stageGMPage-1);renderStocks()}else staffPage(false,true)};
+ next.onclick=()=>{if(isManager()){stageGMPage++;renderStocks()}else staffPage()};
+ const schedule=()=>{if(isManager())return;clearTimeout(searchTimer);searchTimer=setTimeout(()=>staffPage(true),300)};
+ $('stockSearch').addEventListener('input',schedule);scope.addEventListener('change',schedule);
+ 
+});
 $('entry').addEventListener('submit',async e=>{e.preventDefault();if(submitting)return;submitting=true;$('save').disabled=true;try{await submitRecord(e);}finally{submitting=false;$('save').disabled=false;}});
 $('showUpcomingDeliveries').onclick=async()=>{const from=today(),to=new Date(Date.parse(from)+30*86400000).toISOString().slice(0,10);$('range').elements.from.value=from;$('range').elements.to.value=to;if(await refresh())showFields();};
 $('stockRefreshStatus').onclick=async()=>{if(isManager()||!role)return;const btn=$('stockRefreshStatus');btn.disabled=true;try{await refresh();}finally{btn.disabled=false;}};
@@ -556,5 +550,5 @@ $('stockMode').addEventListener('change',renderStocks);$('stockFilter').addEvent
 const invalidateRangeRead=()=>{++refreshSequence;++queueSequence;invalidateOpeningCash();};
 for(const field of [$('range').elements.from,$('range').elements.to]){field.addEventListener('input',invalidateRangeRead);field.addEventListener('change',invalidateRangeRead);}
 $('range').addEventListener('submit',async e=>{e.preventDefault();if(await refresh())showFields();});$('action').addEventListener('change',showFields);$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await auth.signInWithEmailAndPassword(f.get('email'),f.get('password'));e.target.reset();}catch{status('Login failed. Check credentials.');}});$('signOut').addEventListener('click',()=>auth.signOut());
-try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;gmOrders?.reset();$('gmOrdersNav').hidden=true;$('gmCustomDelivery').replaceChildren();invalidateOpeningCash();SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;staffPendingStock=new Map();staffPendingNew=[];staffPendingReady=false;$('pendingNewStockPanel').hidden=true;$('pendingNewStock').replaceChildren();$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account verified. Opening GM Mode…');location.replace('./operations.html');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
+try{firebase.initializeApp(window.SAN_MAW_FIREBASE_CONFIG);auth=firebase.auth();store=firebase.firestore();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>status('Session persistence unavailable.'));$('range').elements.from.value=today();$('range').elements.to.value=today();auth.onAuthStateChanged(async user=>{const e=++epoch;stageFacade?.close();stageFacade=null;staffFacade=null;nextStockSku=null;gmOrders?.reset();$('gmOrdersNav').hidden=true;$('gmCustomDelivery').replaceChildren();invalidateOpeningCash();SanMawPhotos.clear();role=null;ownerStaffMode=false;staffExpiry=0;staffPane='stock';returnPane='stock';$('headerMode').textContent='Secure POS • Staff & GM';$('queueCount').hidden=true;data=null;pending=null;staffPendingStock=new Map();staffPendingNew=[];staffPendingReady=false;$('pendingNewStockPanel').hidden=true;$('pendingNewStock').replaceChildren();$('app').hidden=true;$('menuJump').hidden=true;$('staffOutcome').hidden=true;$('staffOutcome').textContent='';$('adminReturn').hidden=true;$('financialSummary').textContent='';for(const id of ['stocks','sales','expenses','workers','deliveries','purchases','suppliers','fields'])$(id).replaceChildren();$('login').hidden=!!user;$('signOut').hidden=!user;if(!user){status(expiredStaff?'Staff session expired after 30 days. Sign in again.':'Sign in with the assigned account.');expiredStaff=false;return;}try{const roleDoc=await store.collection('sanmaw_roles').doc(user.uid).get();if(e!==epoch)return;const assigned=roleDoc.exists?roleDoc.data().role:null;if(assigned==='admin'){$('adminReturn').hidden=false;if(!requestedStaffMode){status('Admin account: use the original Admin POS. GM Mode requires the assigned GM account. Sign out to switch.');return;}ownerStaffMode=true;role='staff';}else if(['gm','staff'].includes(assigned)){if(assigned==='gm'&&requestedStaffMode){status('GM account verified. Opening GM Mode…');location.replace('./operations.html');return;}role=assigned;}else{status('Account role not assigned.');return;}staffPane=isManager()?'all':'stock';returnPane=staffPane;if(role==='staff'){const token=await user.getIdTokenResult();if(e!==epoch)return;staffExpiry=Date.parse(token.authTime)+STAFF_SESSION_MS;if(!await requireSession())return;}await refresh();if(e===epoch)showFields();}catch{status('Cannot verify account permissions.');}});}catch{status('POS initialization failed.');}
 })();
