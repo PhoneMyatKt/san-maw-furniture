@@ -75,7 +75,7 @@ function transition(raw,role,action,input,today,actionId,orderId,expectedRevisio
  for(const k of ['customOrders','customOrderIds','customSaleWitnesses','customDeliveryWitnesses','sales','preorders'])next[k]=list(next[k]);
  let index=next.customOrders.findIndex(o=>o.id===orderId),old=next.customOrders[index],o;
  if(old?.lastActionId===actionId&&old.revision===expectedRevision+1)return {next:raw,already:true,order:old};
- const date=day(input.date);if(date>today)fail('future-event-date');
+ const date=day(input.date);
  if(action==='create'){
   if(index>=0||expectedRevision!==0)fail('duplicate-order');
   if(next.customOrders.length>=300)fail('order-storage-limit-review');
@@ -132,7 +132,7 @@ function transition(raw,role,action,input,today,actionId,orderId,expectedRevisio
 function readyDeliveries(raw,range){
  return list(raw.customOrders).filter(o=>o.stage==='ready'&&o.fulfillment==='delivery'&&(!range||o.promisedDate>=range.from&&o.promisedDate<=range.to));
 }
-function scheduledDeliveries(raw,range){return list(raw.customOrders).filter(o=>['confirmed','production','ready'].includes(o.stage)&&o.fulfillment==='delivery'&&(!range||o.promisedDate>=range.from&&o.promisedDate<=range.to));}
+function scheduledDeliveries(raw,range,asOf){return list(raw.customOrders).filter(o=>(['confirmed','production','ready'].includes(o.stage)||asOf&&o.stage==='posted'&&o.postedDate>asOf||asOf&&o.stage==='cancelled'&&o.statusDate>asOf&&!!o.confirmedDate)&&o.fulfillment==='delivery'&&(!range||o.promisedDate>=range.from&&o.promisedDate<=range.to));}
 const api={transition,readyDeliveries,scheduledDeliveries,validateLedger,saleFrom,deliveryFrom,methods,stages,RESERVED_ID};
 if(typeof module==='object'&&module.exports)module.exports=api;else window.SanMawCustomOrders=api;
 })();

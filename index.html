@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.31)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.32)</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,7 +105,7 @@
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
 <link rel="stylesheet" href="pos-premium-ui.css?v=3.4.28">
-<link rel="stylesheet" href="custom-orders.css?v=3.4.31"></head>
+<link rel="stylesheet" href="custom-orders.css?v=3.4.32"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
 <!-- Splash Screen -->
@@ -113,7 +113,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.31)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.32)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -1251,7 +1251,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="pos-core.js?v=3.4.31"></script><script src="custom-orders.js?v=3.4.31"></script><script src="custom-order-ui.js?v=3.4.31"></script>
+<script src="pos-core.js?v=3.4.32"></script><script src="custom-orders.js?v=3.4.32"></script><script src="custom-order-ui.js?v=3.4.32"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <script src="opening-cash.js?v=3.4.27"></script>
@@ -1870,7 +1870,7 @@
         set('adminUnitTotal',(db.stocks||[]).reduce((a,x)=>a+Number(x.qty||0),0));
         set('adminSalesTotal',(db.sales||[]).filter(x=>x.date===businessDate()).length);
         set('adminPendingTotal',(db.approvals||[]).length+secureStockApprovalCount);
-        set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(ownerCustomLedger||{}).length);
+        set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(ownerCustomLedger||{},null,businessDate()).length);
     }
     // The existing tables retain their exact values; mobile cards label each visible cell.
     function labelAdminTableRows(){
@@ -1883,7 +1883,7 @@
     let adminTableQueued=false;
     const tableObserver=new MutationObserver(()=>{if(adminTableQueued)return;adminTableQueued=true;requestAnimationFrame(()=>{adminTableQueued=false;labelAdminTableRows();});});
     tableObserver.observe(document.querySelector('main'),{subtree:true,childList:true});
-    function renderOwnerOrders(){const root=document.getElementById('adminCustomOrders'),deli=document.getElementById('adminCustomDelivery');if(currentRole!=='Admin'||!auth?.currentUser){ownerOrders?.reset();deli.replaceChildren();return;}if(!ownerCustomLedger||!lastOwnerSnapshot||!isCloudSynced)return;ownerOrders ||= SanMawCustomOrderUI.createController({root,viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,store:()=>dbFirestore,serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),today:businessDate,lock:()=>{if(!ownerWriteReady())return false;ownerSaveBusy=true;return true;},unlock:()=>{ownerSaveBusy=false;},onCommitted:(raw,base)=>{if(currentRole!=='Admin'||!auth?.currentUser)return;if(!lastOwnerSnapshot||lastOwnerSnapshot===stableJson(base)||lastOwnerSnapshot===stableJson(raw)){SanMawCustomOrderUI.deliveryPanel(deli,raw,null,()=>switchTab('orders'));const e=document.getElementById('adminDeliveryTotal');if(e)e.textContent=String((raw.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw).length);}},onRefresh:()=>{}});ownerOrders.render(ownerCustomLedger);SanMawCustomOrderUI.deliveryPanel(deli,ownerCustomLedger,null,()=>switchTab('orders'));}
+    function renderOwnerOrders(){const root=document.getElementById('adminCustomOrders'),deli=document.getElementById('adminCustomDelivery');if(currentRole!=='Admin'||!auth?.currentUser){ownerOrders?.reset();deli.replaceChildren();return;}if(!ownerCustomLedger||!lastOwnerSnapshot||!isCloudSynced)return;ownerOrders ||= SanMawCustomOrderUI.createController({root,viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,store:()=>dbFirestore,serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),today:businessDate,lock:()=>{if(!ownerWriteReady())return false;ownerSaveBusy=true;return true;},unlock:()=>{ownerSaveBusy=false;},onCommitted:(raw,base)=>{if(currentRole!=='Admin'||!auth?.currentUser)return;if(!lastOwnerSnapshot||lastOwnerSnapshot===stableJson(base)||lastOwnerSnapshot===stableJson(raw)){SanMawCustomOrderUI.deliveryPanel(deli,raw,null,()=>switchTab('orders'),businessDate());const e=document.getElementById('adminDeliveryTotal');if(e)e.textContent=String((raw.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw,null,businessDate()).length);}},onRefresh:()=>{}});ownerOrders.render(ownerCustomLedger);SanMawCustomOrderUI.deliveryPanel(deli,ownerCustomLedger,null,()=>switchTab('orders'),businessDate());}
     function renderAll() {
         renderStocks();
         renderSales();
@@ -1994,7 +1994,7 @@
         if(periodFilter==='daily'){from=to=d;}
         else if(periodFilter==='weekly'){let x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));from=x.toISOString().slice(0,10);x.setUTCDate(x.getUTCDate()+6);to=x.toISOString().slice(0,10);}
         else if(periodFilter==='monthly'){const [y,n]=m.split('-').map(Number);from=m+'-01';to=new Date(Date.UTC(y,n,0)).toISOString().slice(0,10);}
-        const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:undefined,db.customOrders||[]);
+        const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:{from:'0001-01-01',to:businessDate()},db.customOrders||[]);
         const fmt=v=>Number(v||0).toLocaleString()+' Ks';const show=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=fmt(v);};
         show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);show('reportOrderAdvanceReceipts',fin.orderAdvanceReceipts);show('reportOrderAdvanceHeld',fin.orderAdvanceHeld);show('reportOrderOutstanding',fin.orderOutstanding);
         const cash=Number(fin.breakdown?.Cash?.inflow||0)-Number(fin.breakdown?.Cash?.outflow||0);show('cashMethodNet',cash);
@@ -2003,7 +2003,7 @@
         const gross=document.getElementById('cardGrossProfit');if(gross){gross.classList.toggle('text-rose-600',fin.grossProfit<0);gross.classList.toggle('text-emerald-600',fin.grossProfit>=0);gross.classList.toggle('dark:text-rose-400',fin.grossProfit<0);gross.classList.toggle('dark:text-emerald-400',fin.grossProfit>=0);}
         const net=document.getElementById('cardNetProfitContainer'),alert=document.getElementById('netProfitAlertText');if(net)net.className=(fin.netProfit<0?'bg-rose-600 border-rose-700':'bg-indigo-900 border-indigo-950')+' text-white p-3 rounded-2xl border space-y-1';
         if(alert)alert.innerText=(fin.netProfit<0?'Net Loss · ':'')+'Booked sales − COGS − expenses'+(fin.missingCost>0?' · COGS မပြည့်စုံ၊ ယာယီအမြတ်':'');
-        const warning=document.getElementById('reportReceiptWarning');if(warning){const notes=[];if(fin.missingCost>0)notes.push('COGS missing in '+fin.missingCost+' sale(s); profit provisional.');if(fin.uncertainPaymentDates)notes.push('Legacy payment dates uncertain; review receipts.');if(fin.receiptIssues)notes.push('Receipt issues require review.');if(fin.deliveryLinkIssues)notes.push('Linked delivery mismatch — review.');if(fin.costMismatch)notes.push('Historical COGS mismatch — review.');warning.textContent=notes.join(' ');warning.classList.toggle('hidden',!notes.length);}
+        const warning=document.getElementById('reportReceiptWarning');if(warning){const notes=[];if(fin.missingCost>0)notes.push('COGS missing in '+fin.missingCost+' sale(s); profit provisional.');if(fin.uncertainPaymentDates)notes.push('Legacy payment dates uncertain; review receipts.');if(fin.receiptIssues)notes.push('Receipt issues require review.');if(fin.deliveryLinkIssues)notes.push('Linked delivery mismatch — review.');if(fin.costMismatch)notes.push('Historical COGS mismatch — review.');if(to&&to>businessDate())notes.push('Future-dated period: includes recorded future events, not yet realized today.');warning.textContent=notes.join(' ');warning.classList.toggle('hidden',!notes.length);}
         renderPaymentMethodBreakdown(fin.breakdown);
     }
 
@@ -2675,7 +2675,7 @@
         }
 
         filteredSales.forEach((s) => {
-            let realIdx = db.sales.indexOf(s);
+            let realIdx = db.sales.indexOf(s);const futureCustom=!!s.customOrderId&&s.date>businessDate();const displayed=s.customOrderId?customSaleAt(s,businessDate()):s;
             let items = getNormalizedSaleItems(s);
             // Same historical COGS basis as the financial report, not today's stock price.
             const rowFinance=SanMawCore.financial([s],[],[],[]);
@@ -2696,7 +2696,7 @@
             tr.innerHTML = `
                 <td class="p-3">
                     <div class="font-bold text-slate-900 dark:text-slate-100">${voucherEscape(s.custName || 'Guest')}</div>
-                    <div class="text-[10px] text-slate-400 font-mono">${voucherEscape(s.date || '-')} | ${voucherEscape(s.custPhone || '')}</div>
+                    <div class="text-[10px] text-slate-400 font-mono">${voucherEscape(s.date || '-')} | ${voucherEscape(s.custPhone || '')}</div>${futureCustom?'<small class="text-amber-700">Future-dated sale · not yet effective</small>':''}
                 </td>
                 <td class="p-3">
                     ${itemsHtml}
@@ -2705,17 +2705,17 @@
                 <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${voucherEscape(s.qty)}</td>
                 <td class="p-3 text-right">
                     <div class="font-bold text-slate-900 dark:text-slate-100">${Number(totalRev).toLocaleString()} Ks</div>
-                    ${s.remaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(s.remaining).toLocaleString()} Ks</div>` : `<div class="text-[10px] text-emerald-700 font-semibold">Full Paid</div>`}
+                    ${displayed.remaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(displayed.remaining).toLocaleString()} Ks</div>` : `<div class="text-[10px] text-emerald-700 font-semibold">Full Paid</div>`}
                 </td>
                 <td class="p-3 text-right font-bold ${profit<0?'text-rose-600':'text-emerald-600'} admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
-                    ${profit>=0?'+':''}${Number(profit).toLocaleString()} Ks
+                    ${futureCustom?'—':(profit>=0?'+':'')+Number(profit).toLocaleString()+' Ks'}
                 </td>
                 <td class="p-3 text-right font-bold text-indigo-600 admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
-                    ${margin}%
+                    ${futureCustom?'—':margin+'%'}
                 </td>
                 <td class="p-3 text-center">
                     <div class="flex items-center justify-center space-x-1">
-                        <button onclick="previewThermalVoucher(${realIdx})" class="px-2.5 py-1 bg-amber-800 hover:bg-amber-900 text-white rounded-lg text-xs font-bold shadow transition flex items-center space-x-1" title="Voucher 3' Thermal">
+                        <button ${futureCustom?'disabled aria-disabled="true"':''} onclick="previewThermalVoucher(${realIdx})" class="px-2.5 py-1 bg-amber-800 hover:bg-amber-900 text-white rounded-lg text-xs font-bold shadow transition flex items-center space-x-1" title="Voucher 3' Thermal">
                             <i class="fa-solid fa-receipt"></i> <span>ဘောက်ချာ</span>
                         </button>
                         ${isPending && currentRole !== 'Admin' ? `<button disabled class="px-2 py-1 bg-amber-400 text-amber-950 rounded-lg text-xs font-bold animate-pulse cursor-not-allowed">Pending</button>` : `
@@ -2738,7 +2738,8 @@
     }
 
     function voucherEscape(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-    function voucherReceiptDetails(s){
+    function customSaleAt(s,asOf){if(!s.customOrderId)return s;const all=Array.isArray(s.payments)?s.payments:[];const payments=all.filter(r=>validSaleDay(r.date)&&r.date<=asOf);return {...s,payments,orderAdvanceCount:Math.min(s.orderAdvanceCount||0,payments.length),deposit:all.slice(0,s.orderAdvanceCount||0).filter(r=>validSaleDay(r.date)&&r.date<=asOf).reduce((n,r)=>n+Number(r.amount||0),0),remaining:Math.max(0,Number(s.total||0)-payments.reduce((n,r)=>n+Number(r.amount||0),0)),paymentType:payments[0]?.paymentType||'Unassigned'};}
+    function voucherReceiptDetails(s){if(s.customOrderId)s=customSaleAt(s,businessDate());
         const numeric=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))&&Number(v)>=0;
         const knownMethods=new Set(['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']);
         const methodLabel=m=>knownMethods.has(m)?m:'Unknown method';
@@ -2752,7 +2753,7 @@
         const received=f.saleReceipts+f.orderAdvanceReceipts;
         const state=!consistent?'Review payment record':verified?(remaining===0?'Full Paid':'Balance due'):(remaining===0?'Recorded Full Paid · legacy/unverified':'Recorded balance due · legacy/unverified');
         const linked=(db.preorders||[]).filter(p=>p.saleId!=null&&String(p.saleId)===String(s.id));
-        const fulfillment=s.fulfillment==='pickup'?'Self Pick-up':s.fulfillment==='delivery'?(linked.length===1?(linked[0].isCompleted?'Delivery complete':'Delivery pending'):'Delivery · linked status needs review'):'Fulfillment not independently recorded';
+        const fulfillment=s.fulfillment==='pickup'?'Self Pick-up':s.fulfillment==='delivery'?(linked.length===1?(linked[0].isCompleted&&(!s.customOrderId||linked[0].completedAt<=businessDate())?'Delivery complete':'Delivery pending'):'Delivery · linked status needs review'):'Fulfillment not independently recorded';
         const rows=actual?s.payments.filter(r=>r&&numeric(r.amount)&&Number(r.amount)>0).map((r,i)=>{
             const isKnownDate=validSaleDay(r.date)&&(!s.legacyPaymentDateAssumed||i!==0||r.date!==s.date||(numeric(s.deposit)&&Number(s.deposit)===0));
             const dateLabel=isKnownDate?r.date:'Date unverified';
@@ -2764,7 +2765,8 @@
     function previewThermalVoucher(index) {
         let s = db.sales[index];
         if (!s) return;
-        currentSaleForVoucher = s;
+        if(s.customOrderId&&s.date>businessDate()){showToast('Future-dated sale. Voucher available starting on handover date.','error');return;}
+        currentSaleForVoucher = s.customOrderId?customSaleAt(s,businessDate()):s;
         const receipt=voucherReceiptDetails(s);
 
         let items = getNormalizedSaleItems(s);
@@ -3430,7 +3432,7 @@
         if (!container) return;
         container.innerHTML = '';
 
-        let completedItems = db.preorders.filter(p => p.isCompleted);
+        let completedItems = db.preorders.filter(p => p.isCompleted&&!(p.customOrderId&&p.completedAt>businessDate()));
 
         if (completedItems.length === 0) {
             container.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">ပြီးစီးသွားသော Deli မှတ်တမ်း မရှိသေးပါ။</div>`;

@@ -222,7 +222,7 @@ service cloud.firestore {
     function coOld(k) { return resource.data.get(k,[]); }
     function coNew(k) { return request.resource.data.get(k,[]); }
     function coId(x) { return x is string && x.matches('^[A-Za-z0-9_-]{8,80}$'); }
-    function coEventDay(d) { return openingCashDate(d); }
+    function coEventDay(d) { return day(d) && timestamp.date(int(d[0:4]),int(d[5:7]),int(d[8:10])).day()==int(d[8:10]); }
     function coMoney(v) { return v is int && nonneg(v); }
     function coQuoteFields(o) {
       return nonempty(o.custName,250) && nonempty(o.custPhone,80) && o.custPhone.matches('^[+0-9 ()-]+$') &&

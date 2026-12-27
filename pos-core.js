@@ -133,7 +133,7 @@ function financial(sales,expenses,purchases,deliveries,range,customOrders=[]){
   // Before handover, the confirmed order receipt is a cash advance, not booked sales.
   // After handover, the SAME dated receipt is classified as an advance via the sale.
   for(const o of asArray(customOrders)){
-    if(!['confirmed','production','ready','posted'].includes(o.stage))continue;
+    if(!['confirmed','production','ready','posted'].includes(o.stage)&&!(o.stage==='cancelled'&&range&&o.confirmedDate&&o.statusDate>range.to))continue;
     const posted=o.stage==='posted';
     if(validDate(o.confirmedDate)&&asOf(o.confirmedDate)&&(!posted||range&&o.postedDate>range.to)){
       const paidAsOf=asArray(o.receipts).filter(p=>validDate(p.date)&&asOf(p.date)).reduce((n,p)=>n+num(p.amount),0);
@@ -308,7 +308,10 @@ function addRecord(db, role, action, input, id) {
   }else throw new Error('permission-denied');
   return next;
 }
-function staffView(db,to){date(to);const from=new Date(Date.parse(to)-365*86400000).toISOString().slice(0,10);const v=snapshot(db,'staff',{from,to});const nextYear=new Date(Date.parse(to)+365*86400000).toISOString().slice(0,10);v.deliveries.push(...snapshot(db,'staff',{from:to,to:nextYear}).deliveries.filter(p=>p.pickupDate>to));return v;}
+function staffView(db,to){date(to);const from=new Date(Date.parse(to)-365*86400000).toISOString().slice(0,10);const v=snapshot(db,'staff',{from,to});const nextYear=new Date(Date.parse(to)+365*86400000).toISOString().slice(0,10);v.deliveries.push(...snapshot(db,'staff',{from:to,to:nextYear}).deliveries.filter(p=>p.pickupDate>to));const saleMap=new Map(asArray(db.sales).filter(s=>s.customOrderId).map(s=>[String(s.id),s]));
+for(const s of v.sales){const raw=saleMap.get(String(s.id));if(!raw)continue;const paid=asArray(raw.payments).filter(r=>validDate(r.date)&&r.date<=to);s.payments=paid.map(r=>pick(r,['date','amount','paymentType']));s.remaining=Math.max(0,saleTotal(raw)-paid.reduce((n,r)=>n+num(r.amount),0));s.deposit=asArray(raw.payments).slice(0,raw.orderAdvanceCount).filter(r=>validDate(r.date)&&r.date<=to).reduce((n,r)=>n+num(r.amount),0);}
+for(const d of v.deliveries){const s=saleMap.get(String(d.saleId));if(!s)continue;const paid=asArray(s.payments).filter(r=>validDate(r.date)&&r.date<=to).reduce((n,r)=>n+num(r.amount),0);d.deposit=paid;d.remaining=Math.max(0,saleTotal(s)-paid);if(d.completedAt>to){d.isCompleted=false;d.isArrived=false;}}
+return v;}
 function nextRecordId(db, now=Date.now()){const ids=['sales','expenses','workers','preorders','purchases','suppliers'].flatMap(k=>asArray(db[k]).filter(r=>!r.customOrderId).map(r=>Number(r.id)).filter(Number.isSafeInteger));return ids.reduce((n,id)=>Math.max(n,id+1),now);}
 const core={snapshot,addRecord,requireRole,staffView,nextRecordId,soldStock,stockFingerprint,applyStockChange,applyDirectStockChange,financial,collectSaleBalance,settleSaleDelivery};
 if (typeof module==='object' && module.exports) module.exports=core;
