@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const MAX_CHARS=140000, PREFIX='data:image/jpeg;base64,';
+  const MAX_CHARS=140000, TARGET_CHARS=60000, CACHE_LIMIT=96, PREFIX='data:image/jpeg;base64,';
   const validId=id=>typeof id==='string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
   const validPhoto=p=>typeof p==='string' && p.length>=8 && p.length<=MAX_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(p);
   const validSrc=p=>validPhoto(p)?PREFIX+p:'';
@@ -14,13 +14,13 @@
       const img=new Image();img.src=url;await img.decode();
       if(!img.naturalWidth||!img.naturalHeight)throw Error('Invalid image.');
       const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-      for(const size of [720,560,400,300]) {
+      for(const size of [720,640,560,480,400,320,240,180]) {
         const scale=Math.min(1,size/Math.max(img.naturalWidth,img.naturalHeight));
         canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
         ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
-        for(const quality of [.78,.64,.50,.40]){
+        for(const quality of [.82,.74,.66,.58,.48,.38]){
           const data=canvas.toDataURL('image/jpeg',quality).slice(PREFIX.length);
-          if(validPhoto(data))return data;
+          if(validPhoto(data)&&data.length<=TARGET_CHARS)return data;
         }
       }
       throw Error('Image too large after compression. Choose a smaller photo.');
@@ -28,9 +28,9 @@
   }
   function get(store,id){
     if(!validId(id))return Promise.resolve('');
-    if(cache.has(id))return cache.get(id);
+    if(cache.has(id)){const previous=cache.get(id);cache.delete(id);cache.set(id,previous);return previous;}
     const e=generation,p=store.doc('sanmaw_stock_photos/'+id).get().then(d=>e===generation&&d.exists?validSrc(d.data().jpeg):'').catch(()=>{cache.delete(id);return '';});
-    cache.set(id,p);return p;
+    cache.set(id,p);while(cache.size>CACHE_LIMIT)cache.delete(cache.keys().next().value);return p;
   }
   function thumbnail(store,id,{className='',label='Product photo'}={}){
     const box=document.createElement('div');box.className='sm-stock-photo '+className;
@@ -43,5 +43,5 @@
     return box;
   }
   function group(stocks){const rows=new Map();for(const s of stocks){const k=s.category||'General';if(!rows.has(k))rows.set(k,[]);rows.get(k).push(s);}return [...rows.entries()].sort(([a],[b])=>a.localeCompare(b));}
-  window.SanMawPhotos={MAX_CHARS,validId,validPhoto,validSrc,compress,get,thumbnail,clear,invalidate,group};
+  window.SanMawPhotos={MAX_CHARS,TARGET_CHARS,CACHE_LIMIT,validId,validPhoto,validSrc,compress,get,thumbnail,clear,invalidate,group};
 })();
