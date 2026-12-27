@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.33)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.34)</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -104,8 +104,8 @@
     </style>
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
-<link rel="stylesheet" href="pos-premium-ui.css?v=3.4.28">
-<link rel="stylesheet" href="custom-orders.css?v=3.4.33"></head>
+<link rel="stylesheet" href="pos-premium-ui.css?v=3.4.34">
+<link rel="stylesheet" href="custom-orders.css?v=3.4.34"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
 <!-- Splash Screen -->
@@ -113,7 +113,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.33)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.34)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -618,6 +618,10 @@
             <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
                 <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">ဆိုင်သုံးစရိတ်</span>
                 <div id="cardTotalExpenses" class="text-sm sm:text-base font-bold text-rose-600 dark:text-rose-400 truncate">0 Ks</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
+                <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">Purchases / ကုန်ဝယ်ငွေ</span>
+                <div id="cardTotalPurchases" class="text-sm sm:text-base font-bold text-rose-600 dark:text-rose-400 truncate">0 Ks</div>
             </div>
             <div id="cardNetProfitContainer" class="bg-indigo-900 dark:bg-indigo-950 text-white p-3 rounded-2xl shadow-sm border border-indigo-950 dark:border-indigo-900 space-y-1">
                 <span class="text-[9px] text-indigo-200 font-bold uppercase tracking-wider block">အသားတင် အမြတ်ငွေ</span>
@@ -1256,7 +1260,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="pos-core.js?v=3.4.33"></script><script src="custom-orders.js?v=3.4.33"></script><script src="custom-order-ui.js?v=3.4.33"></script>
+<script src="pos-core.js?v=3.4.34"></script><script src="custom-orders.js?v=3.4.34"></script><script src="custom-order-ui.js?v=3.4.34"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <script src="opening-cash.js?v=3.4.27"></script>
@@ -2009,7 +2013,7 @@
         else if(periodFilter==='monthly'){const [y,n]=m.split('-').map(Number);from=m+'-01';to=new Date(Date.UTC(y,n,0)).toISOString().slice(0,10);}
         const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:{from:'0001-01-01',to:businessDate()},db.customOrders||[]);
         const fmt=v=>Number(v||0).toLocaleString()+' Ks';const show=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=fmt(v);};
-        show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);show('reportOrderAdvanceReceipts',fin.orderAdvanceReceipts);show('reportOrderAdvanceHeld',fin.orderAdvanceHeld);show('reportOrderOutstanding',fin.orderOutstanding);
+        show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardTotalPurchases',fin.purchases);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);show('reportOrderAdvanceReceipts',fin.orderAdvanceReceipts);show('reportOrderAdvanceHeld',fin.orderAdvanceHeld);show('reportOrderOutstanding',fin.orderOutstanding);
         const cash=Number(fin.breakdown?.Cash?.inflow||0)-Number(fin.breakdown?.Cash?.outflow||0);show('cashMethodNet',cash);show('adminCashSalesReceived',fin.receiptSources?.Cash?.sales);show('adminCashOrderDeposits',fin.receiptSources?.Cash?.advances);show('adminCashOutflows',fin.breakdown?.Cash?.outflow);
         updateOwnerOpeningCash(periodFilter==='daily'&&from===to?from:null,cash,forceOpeningCash);
 

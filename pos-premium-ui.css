@@ -349,3 +349,20 @@ body.pos-ops-shell #login{border-top:4px solid var(--atelier-brass);border-radiu
     padding-right: max(7px, env(safe-area-inset-right, 0px));
   }
 }
+
+/* v3.4.34: legible physical cash summary, independently of the dark cash-flow hero. */
+#section-report #cardTotalPurchases{font-size:clamp(17px,2vw,24px);font-weight:800;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+body.pos-admin-shell #section-report #adminOpeningCashPanel p,
+body.pos-admin-shell #section-report #adminOpeningCashPanel span,
+body.pos-admin-shell #section-report #adminOpeningCashPanel label,
+body.pos-admin-shell #section-report #adminOpeningCashPanel small{color:#253b36!important}
+body.pos-admin-shell #section-report #adminOpeningCashPanel .opening-cash-date,
+body.pos-admin-shell #section-report #adminOpeningCashPanel .opening-cash-status{color:#36564a!important}
+.opening-cash-panel .opening-cash-expected{padding:.85rem;display:grid;gap:.25rem;background:#e0eee4;border:1px solid #b8d2bf;color:#173b2b;font-weight:700;line-height:1.45}
+.opening-cash-panel .opening-cash-expected strong{display:block;color:#173b2b;font-size:clamp(21px,3vw,28px);line-height:1.3;font-weight:800;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+html.dark body.pos-admin-shell #section-report #adminOpeningCashPanel p,
+html.dark body.pos-admin-shell #section-report #adminOpeningCashPanel span,
+html.dark body.pos-admin-shell #section-report #adminOpeningCashPanel label,
+html.dark body.pos-admin-shell #section-report #adminOpeningCashPanel small{color:#e8eee8!important}
+html.dark .opening-cash-panel .opening-cash-expected{background:#234e3c;border-color:#547a64;color:#e8eee8}
+html.dark .opening-cash-panel .opening-cash-expected strong{color:#f0fbf3}
