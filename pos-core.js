@@ -250,6 +250,21 @@ function snapshot(db, role, {from,to}) {
   const suppliers=asArray(db.suppliers).map(p=>pick(p,['id','name','phone']));
   const result={role,from,to,stocks,sales,expenses,workers,deliveries,purchases,suppliers};
   if(gm){
+    // Derived display only. Canonical balances/completion remain unchanged for settlement.
+    const paymentAt=(sale)=>{
+      const {receipts,legacy}=saleReceiptView(sale,saleTotal(sale));
+      const dated=receipts.filter(p=>p&&validDate(p.date)&&p.date<=to&&validMoney(p.amount));
+      return {remaining:Math.max(0,saleTotal(sale)-dated.reduce((sum,p)=>sum+num(p.amount),0)),
+        receipts:dated.map(p=>pick(p,['date','amount','paymentType'])),uncertain:legacy||receipts.some(p=>!p||!validDate(p.date)||!validMoney(p.amount))};
+    };
+    const rawSales=new Map(asArray(db.sales).map(s=>[String(s.id),s]));
+    for(const row of sales){const raw=rawSales.get(String(row.id));if(raw)row.reportPayment=paymentAt(raw);}
+    for(const row of deliveries){
+      const raw=row.saleId!=null?rawSales.get(String(row.saleId)):null;
+      if(raw)row.reportPayment=paymentAt(raw);
+      if(row.isCompleted)row.reportStatus=validDate(row.completedAt)?(row.completedAt<=to?'Completed':'Pending'):'Completed · date uncertain';
+      else row.reportStatus=row.isArrived?'Arrived · date unrecorded':'Pending';
+    }
     result.finance={...financial(asArray(db.sales),asArray(db.expenses),asArray(db.purchases),asArray(db.preorders),{from,to},asArray(db.customOrders)),stockCostMissing:stocks.filter(s=>num(s.cogs)<=0).length};
   }
   // No raw document, unknown fields, PIN, capital, or other settings are ever returned.
@@ -318,10 +333,10 @@ function addRecord(db, role, action, input, id) {
   }else throw new Error('permission-denied');
   return next;
 }
-function staffView(db,to){date(to);const from=new Date(Date.parse(to)-365*86400000).toISOString().slice(0,10);const v=snapshot(db,'staff',{from,to});const nextYear=new Date(Date.parse(to)+365*86400000).toISOString().slice(0,10);v.deliveries.push(...snapshot(db,'staff',{from:to,to:nextYear}).deliveries.filter(p=>p.pickupDate>to));const saleMap=new Map(asArray(db.sales).filter(s=>s.customOrderId).map(s=>[String(s.id),s]));
+function staffView(db,to){if(typeof window!=='undefined'){if(!window.SanMawLedgerValidation)throw Error('Ledger validation unavailable. Refresh POS.');window.SanMawLedgerValidation.assertOrdinaryLedger(db);}date(to);const from=new Date(Date.parse(to)-365*86400000).toISOString().slice(0,10);const v=snapshot(db,'staff',{from,to});const nextYear=new Date(Date.parse(to)+365*86400000).toISOString().slice(0,10);v.deliveries.push(...snapshot(db,'staff',{from:to,to:nextYear}).deliveries.filter(p=>p.pickupDate>to));const saleMap=new Map(asArray(db.sales).filter(s=>s.customOrderId).map(s=>[String(s.id),s]));
 for(const s of v.sales){const raw=saleMap.get(String(s.id));if(!raw)continue;const paid=asArray(raw.payments).filter(r=>validDate(r.date)&&r.date<=to);s.payments=paid.map(r=>pick(r,['date','amount','paymentType']));s.remaining=Math.max(0,saleTotal(raw)-paid.reduce((n,r)=>n+num(r.amount),0));s.deposit=asArray(raw.payments).slice(0,raw.orderAdvanceCount).filter(r=>validDate(r.date)&&r.date<=to).reduce((n,r)=>n+num(r.amount),0);}
 for(const d of v.deliveries){const s=saleMap.get(String(d.saleId));if(!s)continue;const paid=asArray(s.payments).filter(r=>validDate(r.date)&&r.date<=to).reduce((n,r)=>n+num(r.amount),0);d.deposit=paid;d.remaining=Math.max(0,saleTotal(s)-paid);if(d.completedAt>to){d.isCompleted=false;d.isArrived=false;}}
-return v;}
+if(typeof window!=='undefined')window.SanMawLedgerValidation.assertStaffProjection(v);return v;}
 function nextRecordId(db, now=Date.now()){const ids=['sales','expenses','workers','preorders','purchases','suppliers'].flatMap(k=>asArray(db[k]).filter(r=>!r.customOrderId).map(r=>Number(r.id)).filter(Number.isSafeInteger));return ids.reduce((n,id)=>Math.max(n,id+1),now);}
 const core={snapshot,addRecord,requireRole,staffView,nextRecordId,soldStock,stockFingerprint,applyStockChange,applyDirectStockChange,financial,collectSaleBalance,settleSaleDelivery};
 if (typeof module==='object' && module.exports) module.exports=core;

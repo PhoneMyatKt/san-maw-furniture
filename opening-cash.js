@@ -41,7 +41,7 @@
    const get=k=>root.querySelector('[data-cash-'+k+']');
    const amount=get('amount'), save=get('save'), reload=get('reload'), day=get('date'), status=get('status'),
          opening=get('confirmed'), net=get('net'), expected=get('expected'), detail=get('detail'), history=get('history');
-   let seq=0, selected=null, cashNet=null, seen=undefined, loaded=false, busy=false, dirty=false, session=null;
+   let seq=0, selected=null, cashNet=null, seen=undefined, loaded=false, busy=false, reading=false, dirty=false, session=null;
    const roleNow=()=>viewer()?.role;
    const sessionNow=()=>viewer()?.key;
    const valid=()=>selected&&validDate(selected)&&selected<=todayFn()&&roles.includes(roleNow())&&session===sessionNow();
@@ -71,12 +71,12 @@
       lock();
    }
    function reset(){
-      ++seq;selected=null;session=null;cashNet=null;seen=undefined;loaded=false;busy=false;dirty=false;
+      ++seq;selected=null;session=null;cashNet=null;seen=undefined;loaded=false;busy=false;reading=false;dirty=false;
       amount.value='';status.textContent='Select one business date. No amount is assumed.';draw();
    }
    async function load(){
       if(!valid())return;
-      const token=++seq,key=session,date=selected;busy=true;loaded=false;dirty=false;seen=undefined;amount.value='';
+      const token=++seq,key=session,date=selected;busy=true;reading=true;loaded=false;dirty=false;seen=undefined;amount.value='';
       status.textContent='Checking saved opening cash…';draw();
       try{
          const result=canonical(await store().doc(COLLECTION+'/'+date).get({source:'server'}),date);
@@ -87,7 +87,7 @@
          if(!current(key,token))return;loaded=false;seen=undefined;amount.value='';
          status.textContent='Unable to verify opening cash. Reload before saving.';
       }finally{
-         if(current(key,token)){busy=false;draw();}
+         if(current(key,token)){busy=false;reading=false;draw();}
       }
    }
    function setDate(date,netAmount,{force=false}={}){
@@ -103,7 +103,7 @@
          return load();
       }
       cashNet=updatedNet;draw();
-      if(force&&!dirty&&!busy)return load();
+      if(force&&!dirty&&(!busy||reading))return load();
       return Promise.resolve();
    }
    amount.addEventListener('input',()=>{
@@ -117,7 +117,7 @@
       const newAmount=Number(amount.value),token=seq,key=session,date=selected,previous=seen,role=roleNow();
       if(previous&&newAmount===previous.amount){dirty=false;status.textContent='Already confirmed. No duplicate was created.';draw();return;}
       if(previous?.revision>=MAX_REVISION){status.textContent='Correction limit reached. Contact Admin.';return;}
-      busy=true;status.textContent='Saving confirmed opening cash…';draw();
+      busy=true;reading=false;status.textContent='Saving confirmed opening cash…';draw();
       try{
          const ref=store().doc(COLLECTION+'/'+date);
          await store().runTransaction(async tx=>{

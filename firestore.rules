@@ -32,7 +32,7 @@ service cloud.firestore {
       // A proposal may carry only these product fields. The canonical manager
       // transaction validates SKU, stock quantity, exact price, and full totals.
       return line is map && line.keys().hasOnly(['sku','qty','unitPrice']) &&
-        line.keys().hasAll(['sku','qty','unitPrice']) && line.qty is int && line.qty > 0;
+        line.keys().hasAll(['sku','qty','unitPrice']) && nonempty(line.sku,80) && positive(line.unitPrice) && qty(line.qty);
     }
     function saleLineValidAt(items,i) {
       return i >= items.size() || validSaleLine(items[i]);
@@ -343,11 +343,46 @@ service cloud.firestore {
         (!changed.hasAny(['preorders']) || (b.get('preorders',[]).hasAll(a.get('customDeliveryWitnesses',[])) && coNormalAppend('preorders')));
     }
     // Source of truth includes financial data. Staff must never be able to read it.
+    function ordinaryId(x){return x is int&&x>0&&x<8000000000000000;}
+    function appendOne(k){let a=coOld(k);let b=coNew(k);return b.size()==a.size()+1&&b==a.concat([b[b.size()-1]]);}
+    function appendRow(k){return coNew(k)[coNew(k).size()-1];}
+    function ordinaryShape(k,r){return r is map&&(
+    (k=='stocks'&&r.keys().hasOnly(['sku','category','name','qty','salePrice','cogs','photoId'])&&nonempty(r.sku,80)&&nonempty(r.name,250)&&r.category in ['ကျွန်း','Sofa','Blockboard','Particle board','General']&&r.qty is int&&nonneg(r.qty)&&positive(r.salePrice)&&nonneg(r.cogs)&&(!('photoId' in r)||nonempty(r.photoId,80)))||
+    (k=='expenses'&&r.keys().hasOnly(['id','title','category','paymentType','amount','date'])&&ordinaryId(r.id)&&nonempty(r.title,250)&&nonempty(r.category,250)&&pay(r.paymentType)&&positive(r.amount)&&coEventDay(r.date))||
+    (k=='purchases'&&r.keys().hasOnly(['id','title','supplier','paymentType','amount','date'])&&ordinaryId(r.id)&&nonempty(r.title,250)&&str(r.supplier,250)&&pay(r.paymentType)&&positive(r.amount)&&coEventDay(r.date))||
+    (k=='suppliers'&&r.keys().hasOnly(['id','name','phone'])&&ordinaryId(r.id)&&nonempty(r.name,250)&&nonempty(r.phone,80)&&r.phone.matches('^[+0-9 ()-]+$'))||
+    (k=='preorders'&&r.keys().hasOnly(['id','custName','phone','where','pickupDate','day','note','itemDesc','deposit','fullPrice','remaining','isArrived','isCompleted'])&&ordinaryId(r.id)&&nonempty(r.custName,250)&&str(r.phone,80)&&nonempty(r.where,250)&&coEventDay(r.pickupDate)&&str(r.day,250)&&str(r.note,250)&&str(r.itemDesc,250)&&r.deposit==0&&r.fullPrice==0&&r.remaining==0&&r.isArrived==false&&r.isCompleted==false));}
+    function approvalPath(id){return /databases/$(database)/documents/sanmaw_staff_entries/$(id);}
+    function staffApprovalCoupled(){let m=request.resource.data.lastStaffEntryApproval;let before=get(approvalPath(m.id)).data;let after=getAfter(approvalPath(m.id)).data;return m.keys().hasOnly(['id','action','recordId'])&&ordinaryId(m.recordId)&&before.status=='pending'&&after.status=='accepted'&&after.processedBy==request.auth.uid&&after.processedAt==request.time&&after.recordId==m.recordId&&before.action==m.action;}
+    function optionalStaffApproval(action,id){return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStaffEntryApproval'])||(staffApprovalCoupled()&&request.resource.data.lastStaffEntryApproval.action==action&&request.resource.data.lastStaffEntryApproval.recordId==id);}
+    function recordAppend(k,action){return request.resource.data.diff(resource.data).affectedKeys().hasOnly([k,'lastStaffEntryApproval'])&&appendOne(k)&&ordinaryShape(k,appendRow(k))&&optionalStaffApproval(action,k=='stocks'?request.resource.data.get('lastStaffEntryApproval',{}).get('recordId',1):appendRow(k).id);}
+    function gmAttendance(){let m=request.resource.data.lastGmAttendance;let a=resource.data.workers;let b=request.resource.data.workers;let old=a[m.index];let next=b[m.index];let oa=old.get('attendance',{});let na=next.attendance;return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workers','lastGmAttendance','lastStaffEntryApproval'])&&m.keys().hasOnly(['index','date','status','recordId'])&&ordinaryId(m.recordId)&&coEventDay(m.date)&&m.status in ['present','absent','leave']&&oneRowOnly(a,b,m.index)&&next.diff(old).affectedKeys().hasOnly(['attendance'])&&na.diff(oa).affectedKeys().hasOnly([m.date])&&na[m.date]==m.status&&(!oa.keys().hasAny([m.date])||oa[m.date]==m.status)&&optionalStaffApproval('attendance',m.recordId);}
+    function gmOrdinaryRecord(){let k=request.resource.data.diff(resource.data).affectedKeys();return (k.hasAny(['stocks'])&&recordAppend('stocks','stock'))||(k.hasAny(['expenses'])&&recordAppend('expenses','expense'))||(k.hasAny(['purchases'])&&recordAppend('purchases','purchase'))||(k.hasAny(['suppliers'])&&recordAppend('suppliers','supplier'))||(k.hasAny(['preorders'])&&recordAppend('preorders','delivery'))||(k.hasAny(['lastGmAttendance'])&&gmAttendance());}
+    function saleStockLine(s,i){return i>=s.items.size()||saleStockLineValue(s.items[i]);}
+    function saleStockLineValue(l){let a=resource.data.stocks[l.stockIndex];let b=request.resource.data.stocks[l.stockIndex];return l.keys().hasOnly(['stockIndex','itemName','qty','unitPrice','cogs'])&&l.stockIndex is int&&l.stockIndex>=0&&qty(l.qty)&&positive(l.unitPrice)&&nonneg(l.cogs)&&l.itemName==a.name&&l.cogs==a.get('cogs',0)&&b.diff(a).affectedKeys().hasOnly(['qty'])&&b.qty==a.qty-l.qty&&b.qty>=0;}
+    function touchedAt(s,i,r){return i<s.items.size()?r[s.items[i].stockIndex]:null;}
+    function touched(s,r){return [touchedAt(s,0,r),touchedAt(s,1,r),touchedAt(s,2,r),touchedAt(s,3,r),touchedAt(s,4,r),touchedAt(s,5,r),touchedAt(s,6,r),touchedAt(s,7,r),touchedAt(s,8,r),touchedAt(s,9,r)];}
+    function saleStockConserved(s){let a=resource.data.stocks;let b=request.resource.data.stocks;let oa=a.removeAll(touched(s,a));let nb=b.removeAll(touched(s,b));return a.size()==b.size()&&oa==nb&&oa.size()==a.size()-s.items.size()&&saleStockLine(s,0)&&saleStockLine(s,1)&&saleStockLine(s,2)&&saleStockLine(s,3)&&saleStockLine(s,4)&&saleStockLine(s,5)&&saleStockLine(s,6)&&saleStockLine(s,7)&&saleStockLine(s,8)&&saleStockLine(s,9);}
+    function saleReceiptShape(s){let received=s.deliveryType=='Full Paid'?s.total:s.deposit;return s.remaining==s.total-received&&nonneg(s.remaining)&&((received==0&&s.payments==[])||(received>0&&s.payments==[{'date':s.date,'amount':received,'paymentType':s.paymentType}]));}
+    function saleDeliveryShape(s){let p=appendRow('preorders');return appendOne('preorders')&&p.keys().hasOnly(['id','saleId','custName','phone','where','pickupDate','day','note','itemDesc','deposit','fullPrice','remaining','isArrived','isCompleted','fulfillment','deliveryType','paymentType'])&&ordinaryId(p.id)&&p.saleId==s.id&&p.custName==s.custName&&p.phone==s.custPhone&&p.where==s.custAddress&&p.pickupDate==s.deliveryDate&&p.note==s.itemName&&p.itemDesc==s.itemName&&str(p.day,250)&&p.fullPrice==s.total&&p.remaining==s.remaining&&p.deposit==s.total-s.remaining&&p.isArrived==false&&p.isCompleted==false&&p.fulfillment=='delivery'&&p.deliveryType==s.deliveryType&&p.paymentType==s.paymentType;}
+    // Exact append, nonnegative monetary values and linked receipt/delivery. The browser also
+    // verifies full line-level arithmetic and stock history before any transaction.
+    function gmSaleRecord(){
+      let s=appendRow('sales');
+      return appendOne('sales')&&!('customOrderId' in s)&&
+        ordinaryId(s.id)&&s.items is list&&s.items.size()>0&&s.items.size()<=10&&positive(s.total)&&nonneg(s.totalCogs)&&s.qty is int&&s.qty>0&&
+        day(s.date)&&pay(s.paymentType)&&s.deliveryType in ['Full Paid','Deposit + COD','Door to Door']&&nonneg(s.deposit)&&s.deposit<s.total&&(s.deliveryType!='Full Paid'||s.deposit==0)&&
+        saleReceiptShape(s)&&coNew('stocks').size()==coOld('stocks').size()&&
+        (s.fulfillment=='pickup'?s.deliveryType=='Full Paid'&&coNew('preorders')==coOld('preorders'):s.fulfillment=='delivery'&&day(s.deliveryDate)&&s.deliveryDate>=s.date&&appendOne('preorders')&&ordinaryId(appendRow('preorders').id)&&!('customOrderId' in appendRow('preorders'))&&appendRow('preorders').saleId==s.id&&appendRow('preorders').fullPrice==s.total&&appendRow('preorders').remaining==s.remaining)&&
+        optionalStaffApproval('sale',s.id);
+    }
+
     match /sanmaw_furniture_store/main_data {
       allow get: if manager();
       allow list: if false;
       // The initialized production ledger must never be silently recreated by a client.
       allow create: if false;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['sales']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','preorders','lastStaffEntryApproval']) && (gm() || admin()) && gmSaleRecord();
       allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='create'&&manager()&&coCreateTxn(request.resource.data.lastCustomOrderAction);
       allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='pay'&&manager()&&coPayTxn(request.resource.data.lastCustomOrderAction);
       allow update: if request.resource.data.get('lastCustomOrderAction',{}) != resource.data.get('lastCustomOrderAction',{}) && request.resource.data.get('lastCustomOrderAction',{}).get('action','')=='post'&&manager()&&coPostTxn(request.resource.data.lastCustomOrderAction);
@@ -355,11 +390,8 @@ service cloud.firestore {
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmStockAction']) && gm() && coPreserve() && gmDirectStockCorrection(request.resource.data.lastGmStockAction);
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStockApproval']) && gm() && coPreserve() && gmStockCorrection(request.resource.data.lastStockApproval);
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastGmDeliveryAction']) && gm() && coPreserve() && validSettlement(request.resource.data.lastGmDeliveryAction);
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','sales','expenses','workers','preorders','purchases','suppliers']) && gm() && coPreserve() &&
-        request.resource.data.sales.hasAll(resource.data.sales) && request.resource.data.expenses.hasAll(resource.data.expenses) && request.resource.data.preorders.hasAll(resource.data.preorders) &&
-        request.resource.data.get('purchases',[]).hasAll(resource.data.get('purchases',[])) && request.resource.data.get('suppliers',[]).hasAll(resource.data.get('suppliers',[])) &&
-        request.resource.data.stocks.size() >= resource.data.stocks.size() && request.resource.data.workers.size() == resource.data.workers.size();
-      allow update: if admin() && coPreserve() && ledgerIntegrity();
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stocks','expenses','workers','preorders','purchases','suppliers','lastGmAttendance','lastStaffEntryApproval']) && (gm() || admin()) && gmOrdinaryRecord();
+      allow update: if admin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastStaffEntryApproval']) && coPreserve() && ledgerIntegrity();
       allow delete: if false;
     }
     // A manager publishes the allowlisted staff projection. No clients with staff role can write it.
@@ -379,11 +411,11 @@ service cloud.firestore {
     }
     // Staff can submit append-only proposed records, not change canonical stock/costs or other users' submissions.
     match /sanmaw_staff_entries/{entryId} {
-      allow get: if gm() || (submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
-      allow list: if gm() || (submitter() && resource.data.actorUid == request.auth.uid);
+      allow get: if manager() || (submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$'));
+      allow list: if manager() || (submitter() && resource.data.actorUid == request.auth.uid);
 
       allow create: if submitter() && entryId.matches('^' + request.auth.uid + '_[A-Za-z0-9-]+$') && request.resource.data.keys().hasOnly(['actorUid','action','payload','status','submittedAt']) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time && payloadValid(request.resource.data.action,request.resource.data.payload);
-      allow update: if staffMayDismiss() || (gm() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid);
+      allow update: if staffMayDismiss() || (manager() && (request.resource.data.status=='rejected'||(getAfter(ledgerPath()).data.get('lastStaffEntryApproval',{}).get('id','')==entryId&&getAfter(ledgerPath()).data.lastStaffEntryApproval.action==resource.data.action&&getAfter(ledgerPath()).data.lastStaffEntryApproval.recordId==request.resource.data.recordId&&get(ledgerPath()).data.get('lastStaffEntryApproval',{})!=getAfter(ledgerPath()).data.lastStaffEntryApproval)) && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt','processedBy','recordId','reason']) && request.resource.data.status in ['accepted','rejected'] && request.resource.data.processedAt == request.time && request.resource.data.processedBy == request.auth.uid);
       allow delete: if false;
     }
     function stockBefore(p) {

@@ -366,3 +366,40 @@ html.dark body.pos-admin-shell #section-report #adminOpeningCashPanel label,
 html.dark body.pos-admin-shell #section-report #adminOpeningCashPanel small{color:#e8eee8!important}
 html.dark .opening-cash-panel .opening-cash-expected{background:#234e3c;border-color:#547a64;color:#e8eee8}
 html.dark .opening-cash-panel .opening-cash-expected strong{color:#f0fbf3}
+
+/* v3.5.0 — refined responsive POS workspace, and accessible scroll-safe dialogs. */
+@media screen{
+body.pos-modal-open{overflow:hidden}
+body.pos-admin-shell [id$="Modal"]:not(.hidden){overflow-y:auto;overscroll-behavior:contain;max-height:100dvh;padding-bottom:max(12px,env(safe-area-inset-bottom,0px));scrollbar-gutter:stable}
+body.pos-admin-shell [id$="Modal"]:not(.hidden).flex{align-items:flex-start}
+body.pos-admin-shell [id$="Modal"]:not(.hidden).flex>div{margin-block:auto;flex-shrink:0;max-height:calc(100dvh - 24px);overflow-y:auto}
+body.pos-admin-shell [id$="Modal"]:not(.hidden) .min-h-full{min-height:100%;align-items:flex-start}
+body.pos-admin-shell [id$="Modal"]:not(.hidden) .min-h-full>div{margin-block:auto;min-width:0}
+body.pos-admin-shell #voucherPreviewModal:not(.hidden)>div{max-height:calc(100dvh - 24px);overflow:auto}
+body.pos-admin-shell #voucherPreviewModal button{min-height:44px;min-width:44px}
+.co-quote-preview{overscroll-behavior:contain;max-height:100dvh}.co-quote-preview button,.co-button{min-height:44px}
+:root{--atelier-bg:#f5f4f0;--atelier-paper:#f8f8f5;--atelier-surface:#fff;--atelier-line:#e4e7e0;--atelier-primary:#245246;--atelier-deep:#173f34;--atelier-ink:#20332c;--atelier-muted:#56635c;--atelier-radius:12px;--atelier-elevation:0 1px 3px #1e30270c}
+html.dark{--atelier-bg:#182620;--atelier-paper:#20332a;--atelier-surface:#263a30;--atelier-line:#40594b;--atelier-primary:#a4d1b9;--atelier-deep:#c3e3d1;--atelier-ink:#e6eee8;--atelier-muted:#bfccc1}
+body.pos-admin-shell main>section,body.pos-ops-shell .workspace-main>section{border-radius:12px;gap:12px;box-shadow:none}
+body.pos-admin-shell main>section h2,body.pos-ops-shell .section-heading h2{letter-spacing:-.015em;line-height:1.4;font-weight:750}
+body.pos-ops-shell .section-heading{border-bottom:0;padding-bottom:0;margin-bottom:14px}
+body.pos-admin-shell .admin-summary-grid,body.pos-ops-shell .operation-grid{gap:8px!important;border:0!important;background:transparent!important}
+body.pos-admin-shell .admin-summary-grid button,body.pos-ops-shell .operation-grid button{border-radius:12px!important;box-shadow:none!important}
+body.pos-admin-shell .admin-summary-grid button strong,body.pos-ops-shell .operation-grid button strong{font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+body.pos-admin-shell .admin-record-table tbody tr,body.pos-ops-shell .record-table tbody tr{box-shadow:none;overflow-wrap:anywhere}
+body.pos-admin-shell #section-report>div:has(#cardTotalRevenue){grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+body.pos-admin-shell #section-report>div:has(#cardTotalRevenue)>div{min-width:0;box-shadow:none!important;border-radius:12px!important;padding:14px!important}
+body.pos-admin-shell #section-report :is(#cardTotalRevenue,#cardTotalCOGS,#cardGrossProfit,#cardTotalExpenses,#cardTotalPurchases,#cardNetProfit){font-size:clamp(17px,2vw,23px);font-weight:800;white-space:normal;overflow-wrap:anywhere;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+body.pos-admin-shell #section-report>div:has(#cardTotalRevenue)>div>span{font-size:11px;line-height:1.45;letter-spacing:0;text-transform:none;white-space:normal}
+body.pos-admin-shell #section-report #netProfitAlertText{white-space:normal;line-height:1.45;font-size:10px}
+body.pos-ops-shell #financialSummary .metric-card{box-shadow:none;border-radius:12px;padding:13px;min-width:0}
+body.pos-ops-shell #financialSummary .metric-number{font-weight:800;white-space:normal;overflow-wrap:anywhere;letter-spacing:-.015em}
+.opening-cash-panel,.receipt-panel{box-shadow:none;border-radius:12px}.opening-cash-panel .opening-cash-expected{padding:14px;background:#e2efe6;border:0;border-left:4px solid #245246;border-radius:9px}.opening-cash-panel .opening-cash-expected strong{font-size:clamp(24px,4vw,32px)}
+html.dark .opening-cash-panel .opening-cash-expected{background:#234e3c;border-left-color:#a4d1b9}
+.co-card,.co-form-panel{box-shadow:none;border-color:var(--atelier-line);border-radius:12px}.co-field-grid label,.co-action-form label{font-weight:600}.co-note,.co-overview{border-radius:8px;padding:10px 12px}
+.pos-update-history{background:var(--atelier-surface);color:var(--atelier-ink);border:1px solid var(--atelier-line);padding:12px;border-radius:10px;line-height:1.6;font-size:12px;min-width:0;overflow-wrap:anywhere}
+.pos-update-history summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;min-height:36px;list-style:none}.pos-update-history summary::before{content:'›';font-size:18px;font-weight:700}.pos-update-history[open] summary::before{transform:rotate(90deg)}
+.version-badge{display:inline-block;background:var(--atelier-soft);color:var(--atelier-ink);padding:2px 9px;border-radius:999px;white-space:nowrap;font-weight:700}.pos-release{border-top:1px solid var(--atelier-line);margin-top:8px;padding-top:8px}.pos-release h4{font-weight:700;font-size:12px;margin:0 0 4px;color:var(--atelier-ink)}.pos-release ul{margin:0;padding-left:17px}
+body.pos-ops-shell #workspaceSidebar .pos-update-history{margin:12px 5px 4px}
+@media(max-width:600px){body.pos-admin-shell #section-report>div:has(#cardTotalRevenue){grid-template-columns:repeat(2,minmax(0,1fr))}body.pos-admin-shell main>section,body.pos-ops-shell .workspace-main>section{border-radius:10px}body.pos-admin-shell #section-report>div:has(#cardTotalRevenue)>div{padding:11px!important}body.pos-admin-shell main input,body.pos-admin-shell main select,body.pos-admin-shell [id$="Modal"] input:not([type="checkbox"]):not([type="radio"]),body.pos-admin-shell [id$="Modal"] select,body.pos-admin-shell [id$="Modal"] textarea,body.pos-ops-shell input,body.pos-ops-shell select,.co-field-grid textarea{font-size:16px!important}body.pos-admin-shell [id$="Modal"]:not(.hidden).flex>div{max-height:calc(100dvh - 24px)}}
+}
