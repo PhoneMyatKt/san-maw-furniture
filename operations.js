@@ -115,6 +115,8 @@ function table(id,cols,rows){
 }
 function renderFinance(f){
  const root=$('financialSummary');root.replaceChildren();
+ const receipts=make('div');receipts.className='receipt-panel';receipts.id='gmReportReceipts';SanMawCustomOrderUI.receiptPanel(receipts,f,{from:data.from,to:data.to,today:today()});root.append(receipts);
+ $('gmCashSalesReceived').textContent=fmt(f.receiptSources?.Cash?.sales);$('gmCashOrderDeposits').textContent=fmt(f.receiptSources?.Cash?.advances);$('gmCashOutflows').textContent=fmt(f.breakdown?.Cash?.outflow);
  const grid=make('div');grid.className='metric-grid';
  // Keep the existing financial labels and values, so accessibility and reports retain the same source.
  const metrics=[
@@ -136,7 +138,7 @@ function renderFinance(f){
  for(const [method,v] of Object.entries(f.breakdown||{})){
    const c=make('div');c.className='payment-card';
    const inc=make('span','+'+fmt(v.inflow));inc.className='in';const out=make('span','−'+fmt(v.outflow));out.className='out';
-   c.append(make('strong',method+':'),inc,out,make('small','Net: '+fmt(Number(v.inflow||0)-Number(v.outflow||0))));pg.append(c);
+   const sources=f.receiptSources?.[method]||{};const detail=make('small','Sales: '+fmt(sources.sales)+' · Order deposits: '+fmt(sources.advances)+(sources.legacy?' · Legacy: '+fmt(sources.legacy):''));detail.className='receipt-method-source';c.append(make('strong',method+':'),inc,detail,out,make('small','Net: '+fmt(Number(v.inflow||0)-Number(v.outflow||0))));pg.append(c);
  }
  root.append(pg);
  const notes=make('div');notes.className='finance-notes';

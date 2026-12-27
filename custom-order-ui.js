@@ -54,5 +54,35 @@ function createController({root,viewer,store,serverTime,today,onRefresh,onCommit
  finally{try{if(!acknowledged||!onCommitted)await onRefresh?.();}catch(e){if(viewer()?.key===v.key)status.textContent+=(pending?' ':' Saved. ')+'Refresh unavailable; retry sync.';}finally{busy=false;save.disabled=false;root.removeAttribute('aria-busy');unlock?.();renderCards();}}}
  return {render,reset};
 }
-window.SanMawCustomOrderUI={createController,deliveryPanel};
+// Pure read-only view; the financial ledger remains the authoritative source.
+function receiptPanel(root,f,{from,to,today,heading='Money received / ငွေလက်ခံရရှိမှု'}){
+ if(!root)return;root.replaceChildren();
+ root.append(el('h3',heading,'receipt-heading'));
+ const selected=from===to?to:from==='0001-01-01'?'Through '+to:from+' – '+to;
+ root.append(el('p',selected+' · MMT'+(to>today?' · Future-dated records included, not cash received today':' · Receipt date basis'),'receipt-subtitle'));
+ const grid=el('div',undefined,'receipt-source-grid');
+ for(const [label,value,key] of [['Sale receipts / အရောင်းလက်ခံငွေ',f.saleReceipts,'sales'],['Order deposits / ကြိုတင်လက်ခံငွေ',f.orderAdvanceReceipts,'advances'],['Total received / စုစုပေါင်းလက်ခံငွေ',f.revenue,'total']]){
+  const c=el('div',undefined,'receipt-source-card '+(key==='total'?'receipt-total':''));c.dataset.receiptSource=key;c.append(el('small',label),el('strong',fmt(value)));grid.append(c);
+ }
+ root.append(grid);
+ if(f.legacyDeliveryReceipts)root.append(el('p','Legacy delivery receipts included: '+fmt(f.legacyDeliveryReceipts),'receipt-subtitle'));
+ const b=f.breakdown?.Cash||{},sources=f.receiptSources?.Cash||{};
+ const cash=el('div',undefined,'receipt-cash-summary');cash.dataset.receiptCash='summary';
+ cash.append(el('strong','Cash only / ငွေသားသီးသန့်'),
+  el('span','Cash sales: '+fmt(sources.sales)),
+  el('span','Cash order deposits: '+fmt(sources.advances)));
+ if(sources.legacy)cash.append(el('span','Legacy cash: '+fmt(sources.legacy)));
+ cash.append(el('span','Cash in: '+fmt(b.inflow)+' · Cash out: '+fmt(b.outflow)),el('strong','Cash net movement: '+fmt(f.cashNetChange)),el('small','Expected closing cash = confirmed opening cash + Cash net movement. Digital payments are separate.'));
+ root.append(cash);
+ const entries=(f.advanceDetails||[]).filter(r=>r.date>=from&&r.date<=to).sort((a,b)=>a.date.localeCompare(b.date));
+ const future=(f.advanceDetails||[]).filter(r=>r.date>today&&(r.date<from||r.date>to)).sort((a,b)=>a.date.localeCompare(b.date));
+ const details=(rows,title,key)=>{if(!rows.length)return;const box=el('details',undefined,'receipt-detail');box.dataset.receiptDetails=key;box.open=key==='future';box.append(el('summary',title+' · '+fmt(rows.reduce((n,r)=>n+r.amount,0))+' ('+rows.length+')'));
+   for(const r of rows.slice(0,20))box.append(el('p',r.date+' · '+r.paymentType+' · '+fmt(r.amount)+' · Order '+r.orderId.slice(0,8)+(r.date>today?' · Future-dated':'')));
+   if(rows.length>20)box.append(el('p','Showing first 20; open Custom Orders for full receipt history.'));
+   root.append(box);
+ };
+ details(entries,'Order deposit detail / ကြိုတင်ငွေမှတ်တမ်း','selected');
+ details(future,'Future-dated deposits / နောင်ရက်ကြိုတင်ငွေ (excluded from selected period)','future');
+}
+window.SanMawCustomOrderUI={createController,deliveryPanel,receiptPanel};
 })();

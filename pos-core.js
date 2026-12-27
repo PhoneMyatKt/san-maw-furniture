@@ -98,6 +98,13 @@ function financial(sales,expenses,purchases,deliveries,range,customOrders=[]){
   const asOf=d=>!range||validDate(d)&&d<=range.to;
   const methods=['Cash','K Pay','UAB Pay','Banking','Unassigned'];
   const breakdown=Object.fromEntries(methods.map(x=>[x,{inflow:0,outflow:0}]));
+  // Presentation-only receipt source attribution follows the existing ledger aggregation.
+  const receiptSources=Object.fromEntries(methods.map(x=>[x,{sales:0,advances:0,legacy:0}]));
+  const advanceDetails=[];
+  const recordSource=(method,source,amount)=>{
+    if(method==='Half Cash with Half Banking'){const cash=Math.floor(amount/2);receiptSources.Cash[source]+=cash;receiptSources.Banking[source]+=amount-cash;}
+    else receiptSources[Object.hasOwn(receiptSources,method)?method:'Unassigned'][source]+=amount;
+  };
   const add=(method,column,amount)=>{
     if(method==='Half Cash with Half Banking'){
       const cash=Math.floor(amount/2);breakdown.Cash[column]+=cash;breakdown.Banking[column]+=amount-cash;
@@ -120,7 +127,9 @@ function financial(sales,expenses,purchases,deliveries,range,customOrders=[]){
       if(validDate(p.date)&&validDate(s.date)&&p.date<s.date&&!(s.customOrderId&&receiptIndex<s.orderAdvanceCount&&validDate(s.orderConfirmedDate)&&p.date>=s.orderConfirmedDate))issue=true;
       allPaid+=amount;
       if(asOf(p.date))paidAsOf+=amount;
-      if(within(p.date)){if(s.customOrderId&&receiptIndex<s.orderAdvanceCount)orderAdvanceReceipts+=amount;else saleReceipts+=amount;revenue+=amount;add(p.paymentType,'inflow',amount);anyReceiptInRange=true;}
+      const advance=!!(s.customOrderId&&receiptIndex<s.orderAdvanceCount);
+      if(advance&&validDate(p.date))advanceDetails.push({orderId:String(s.customOrderId),date:p.date,amount,paymentType:p.paymentType||'Unassigned'});
+      if(within(p.date)){if(advance)orderAdvanceReceipts+=amount;else saleReceipts+=amount;revenue+=amount;add(p.paymentType,'inflow',amount);recordSource(p.paymentType,advance?'advances':'sales',amount);anyReceiptInRange=true;}
     }
     if(legacy&&receipts.some(p=>validMoney(p?.amount)&&Number(p.amount)>0))uncertain=true;
     if(Array.isArray(s.payments)&&(!validMoney(s.remaining)||!equalMoney(total-allPaid,Number(s.remaining))))issue=true;
@@ -142,7 +151,8 @@ function financial(sales,expenses,purchases,deliveries,range,customOrders=[]){
     if(posted)continue;
     for(const p of asArray(o.receipts)){
       if(!p||!validMoney(p.amount)||!validDate(p.date)||!knownReceiptMethod(p.paymentType)){receiptIssues++;continue;}
-      if(within(p.date)){const a=Number(p.amount);orderAdvanceReceipts+=a;revenue+=a;add(p.paymentType,'inflow',a);}
+      const a=Number(p.amount);if(a>0)advanceDetails.push({orderId:String(o.id),date:p.date,amount:a,paymentType:p.paymentType});
+      if(within(p.date)){orderAdvanceReceipts+=a;revenue+=a;add(p.paymentType,'inflow',a);recordSource(p.paymentType,'advances',a);}
     }
   }
   for(const p of deliveries){
@@ -155,14 +165,14 @@ function financial(sales,expenses,purchases,deliveries,range,customOrders=[]){
     legacyDeliveryCount++;
     const received=p.isCompleted?Math.max(0,num(p.fullPrice)):Math.max(0,num(p._originalDeposit??p.deposit));
     legacyDeliveryOutstanding+=p.isCompleted?0:Math.max(0,num(p.remaining));
-    legacyDeliveryReceipts+=received;revenue+=received;add(p.paymentType||'Unassigned','inflow',received);
+    legacyDeliveryReceipts+=received;revenue+=received;add(p.paymentType||'Unassigned','inflow',received);recordSource(p.paymentType,'legacy',received);
     if(received>0)uncertainPaymentDates++;
   }
   let expense=0,purchase=0;
   for(const e of expenses){if(!within(e.date))continue;const a=num(e.amount);expense+=a;add(e.paymentType||'Unassigned','outflow',a);}
   for(const p of purchases){if(!within(p.date))continue;const a=num(p.amount);purchase+=a;add(p.paymentType||'Unassigned','outflow',a);}
   const grossProfit=bookedSales-cogs,netProfit=grossProfit-expense;
-  return {revenue,saleReceipts,orderAdvanceReceipts,orderAdvanceHeld,orderOutstanding,bookedSales,outstanding,outstandingTotal,cogs,grossProfit,netProfit,bookedGrossProfit:grossProfit,bookedNetProfit:netProfit,expenses:expense,purchases:purchase,netCashFlow:revenue-expense-purchase,cashNetChange:breakdown.Cash.inflow-breakdown.Cash.outflow,missingCost,profitProvisional:missingCost>0,costMismatch,uncertainPaymentDates,receiptIssues,legacyDeliveryReceipts,legacyDeliveryCount,legacyDeliveryOutstanding,deliveryLinkIssues,breakdown};
+  return {revenue,saleReceipts,orderAdvanceReceipts,orderAdvanceHeld,orderOutstanding,bookedSales,outstanding,outstandingTotal,cogs,grossProfit,netProfit,bookedGrossProfit:grossProfit,bookedNetProfit:netProfit,expenses:expense,purchases:purchase,netCashFlow:revenue-expense-purchase,cashNetChange:breakdown.Cash.inflow-breakdown.Cash.outflow,missingCost,profitProvisional:missingCost>0,costMismatch,uncertainPaymentDates,receiptIssues,legacyDeliveryReceipts,legacyDeliveryCount,legacyDeliveryOutstanding,deliveryLinkIssues,breakdown,receiptSources,advanceDetails};
 }
 function linkedDelivery(db,saleId,required=false){
   const matches=asArray(db.preorders).filter(p=>p.saleId!==undefined&&p.saleId!==null&&String(p.saleId)===String(saleId));

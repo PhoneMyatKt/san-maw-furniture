@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.32)</title>
+    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.4.33)</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,7 +105,7 @@
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.4.22">
 <link rel="stylesheet" href="pos-premium-ui.css?v=3.4.28">
-<link rel="stylesheet" href="custom-orders.css?v=3.4.32"></head>
+<link rel="stylesheet" href="custom-orders.css?v=3.4.33"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
 <!-- Splash Screen -->
@@ -113,7 +113,7 @@
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.32)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.4.33)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -309,6 +309,7 @@
         <div id="adminOverviewCard" class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 space-y-3">
             <div class="admin-overview-heading"><div><span class="admin-eyebrow">SAN MAW FURNITURE / POS</span><h2>Business workspace</h2><p>Live inventory · Today's transactions (MMT)</p></div><button class="admin-primary" onclick="openSaleModal()"><i class="fa-solid fa-plus"></i> New sale</button></div>
             <div class="admin-summary-grid"><button onclick="switchTab('stock')"><small>Products</small><strong id="adminProductTotal">0</strong><span>Inventory →</span></button><button onclick="switchTab('stock')"><small>Units in stock</small><strong id="adminUnitTotal">0</strong><span>Manage stock →</span></button><button onclick="switchTab('sales')"><small>Today’s transactions</small><strong id="adminSalesTotal">0</strong><span>Sales list →</span></button><button onclick="switchTab('approval')"><small>Pending approvals</small><strong id="adminPendingTotal">0</strong><span>Review requests →</span></button><button onclick="switchTab('delivery')"><small>Open deliveries</small><strong id="adminDeliveryTotal">0</strong><span>Delivery list →</span></button></div>
+        <div id="adminTodayReceipts" class="receipt-panel"></div><button class="co-button co-secondary" type="button" onclick="openTodayCashReport()">Today’s cash reconciliation / ယနေ့ ညနေလက်ကျန်ငွေ →</button>
         </div>
         <div id="categoryBreakdownCard" class="bg-white dark:bg-slate-900 p-3 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
             <h3 class="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide flex items-center">
@@ -587,6 +588,9 @@
   <p class="opening-cash-date" data-cash-date>Select Daily (one date)</p>
   <div class="opening-cash-metrics">
    <span>Confirmed opening cash / မနက်ဖွင့် ငွေသား: <strong data-cash-confirmed>Unknown</strong></span>
+   <span>Cash sales received / အရောင်းငွေသား: <strong id="adminCashSalesReceived">0 Ks</strong></span>
+   <span>Cash order deposits / ကြိုတင်ငွေသား: <strong id="adminCashOrderDeposits">0 Ks</strong></span>
+   <span>Cash outflows / ငွေသားအထွက်: <strong id="adminCashOutflows">0 Ks</strong></span>
    <span>Cash-method net change: <strong id="cashMethodNet" data-cash-net>Unknown</strong></span>
    <span class="opening-cash-expected">Expected cash / ညနေလက်ကျန်: <strong id="physicalExpectedCash" data-cash-expected>Unknown</strong></span>
   </div>
@@ -601,6 +605,7 @@
             </div>
         </div>
 
+        <div id="adminReportReceipts" class="receipt-panel"></div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-1">
                 <span class="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider block">Booked sales / အရောင်းစုစုပေါင်း</span>
@@ -621,7 +626,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Cash received · actual receipts</span><div id="reportCashReceived" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Outstanding · all open as of cutoff</span><div id="reportOutstanding" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Legacy delivery receipts (separate)</span><div id="reportLegacyReceipts" class="font-bold">0 Ks</div></div></div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="p-3 rounded-xl border"><small>Order advances received</small><strong class="block" id="reportOrderAdvanceReceipts">0 Ks</strong></div><div class="p-3 rounded-xl border"><small>Open order advances held</small><strong class="block" id="reportOrderAdvanceHeld">0 Ks</strong></div><div class="p-3 rounded-xl border"><small>Open order balance</small><strong class="block" id="reportOrderOutstanding">0 Ks</strong></div></div><p id="reportReceiptWarning" class="text-xs font-semibold text-amber-800 hidden"></p>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Total received · all payment methods</span><div id="reportCashReceived" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Outstanding · all open as of cutoff</span><div id="reportOutstanding" class="font-bold">0 Ks</div></div><div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200"><span class="text-xs text-slate-500">Legacy delivery receipts (separate)</span><div id="reportLegacyReceipts" class="font-bold">0 Ks</div></div></div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><div class="p-3 rounded-xl border"><small>Order advances received</small><strong class="block" id="reportOrderAdvanceReceipts">0 Ks</strong></div><div class="p-3 rounded-xl border"><small>Open order advances held</small><strong class="block" id="reportOrderAdvanceHeld">0 Ks</strong></div><div class="p-3 rounded-xl border"><small>Open order balance</small><strong class="block" id="reportOrderOutstanding">0 Ks</strong></div></div><p id="reportReceiptWarning" class="text-xs font-semibold text-amber-800 hidden"></p>
         <div class="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
             <h3 class="text-[11px] font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide flex items-center">
                 <i class="fa-solid fa-credit-card mr-1.5 text-amber-700 dark:text-amber-400"></i> Payment Methods အလိုက် အဝင်နှင့် အထွက်
@@ -1251,7 +1256,7 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="pos-core.js?v=3.4.32"></script><script src="custom-orders.js?v=3.4.32"></script><script src="custom-order-ui.js?v=3.4.32"></script>
+<script src="pos-core.js?v=3.4.33"></script><script src="custom-orders.js?v=3.4.33"></script><script src="custom-order-ui.js?v=3.4.33"></script>
 <script src="stock-approvals.js?v=3.4.19"></script>
 <script src="stock-photos.js"></script>
 <script src="opening-cash.js?v=3.4.27"></script>
@@ -1863,12 +1868,20 @@
         });
     }
 
+    function openTodayCashReport(){
+        if(currentRole!=='Admin')return;
+        document.getElementById('reportPeriodFilter').value='daily';
+        document.getElementById('reportDateTarget').value=businessDate();
+        switchTab('report');
+    }
     function renderAdminOverview(){
         if(currentRole!=='Admin'||!db)return;
         const set=(id,n)=>{const el=document.getElementById(id);if(el)el.textContent=String(n);};
         set('adminProductTotal',(db.stocks||[]).length);
         set('adminUnitTotal',(db.stocks||[]).reduce((a,x)=>a+Number(x.qty||0),0));
         set('adminSalesTotal',(db.sales||[]).filter(x=>x.date===businessDate()).length);
+        const day=businessDate();const f=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,{from:day,to:day},db.customOrders||[]);
+        SanMawCustomOrderUI.receiptPanel(document.getElementById('adminTodayReceipts'),f,{from:day,to:day,today:day,heading:'Today’s money received / ယနေ့လက်ခံငွေ'});
         set('adminPendingTotal',(db.approvals||[]).length+secureStockApprovalCount);
         set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(ownerCustomLedger||{},null,businessDate()).length);
     }
@@ -1997,17 +2010,18 @@
         const fin=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,from&&to?{from,to}:{from:'0001-01-01',to:businessDate()},db.customOrders||[]);
         const fmt=v=>Number(v||0).toLocaleString()+' Ks';const show=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=fmt(v);};
         show('cardTotalRevenue',fin.bookedSales);show('cardGrossProfit',fin.grossProfit);show('cardTotalExpenses',fin.expenses);show('cardNetProfit',fin.netProfit);show('expectedCashDisplay',fin.netCashFlow);show('reportCashReceived',fin.revenue);show('reportOutstanding',fin.outstandingTotal);show('reportLegacyReceipts',fin.legacyDeliveryReceipts);show('reportOrderAdvanceReceipts',fin.orderAdvanceReceipts);show('reportOrderAdvanceHeld',fin.orderAdvanceHeld);show('reportOrderOutstanding',fin.orderOutstanding);
-        const cash=Number(fin.breakdown?.Cash?.inflow||0)-Number(fin.breakdown?.Cash?.outflow||0);show('cashMethodNet',cash);
+        const cash=Number(fin.breakdown?.Cash?.inflow||0)-Number(fin.breakdown?.Cash?.outflow||0);show('cashMethodNet',cash);show('adminCashSalesReceived',fin.receiptSources?.Cash?.sales);show('adminCashOrderDeposits',fin.receiptSources?.Cash?.advances);show('adminCashOutflows',fin.breakdown?.Cash?.outflow);
         updateOwnerOpeningCash(periodFilter==='daily'&&from===to?from:null,cash,forceOpeningCash);
 
         const gross=document.getElementById('cardGrossProfit');if(gross){gross.classList.toggle('text-rose-600',fin.grossProfit<0);gross.classList.toggle('text-emerald-600',fin.grossProfit>=0);gross.classList.toggle('dark:text-rose-400',fin.grossProfit<0);gross.classList.toggle('dark:text-emerald-400',fin.grossProfit>=0);}
         const net=document.getElementById('cardNetProfitContainer'),alert=document.getElementById('netProfitAlertText');if(net)net.className=(fin.netProfit<0?'bg-rose-600 border-rose-700':'bg-indigo-900 border-indigo-950')+' text-white p-3 rounded-2xl border space-y-1';
         if(alert)alert.innerText=(fin.netProfit<0?'Net Loss · ':'')+'Booked sales − COGS − expenses'+(fin.missingCost>0?' · COGS မပြည့်စုံ၊ ယာယီအမြတ်':'');
         const warning=document.getElementById('reportReceiptWarning');if(warning){const notes=[];if(fin.missingCost>0)notes.push('COGS missing in '+fin.missingCost+' sale(s); profit provisional.');if(fin.uncertainPaymentDates)notes.push('Legacy payment dates uncertain; review receipts.');if(fin.receiptIssues)notes.push('Receipt issues require review.');if(fin.deliveryLinkIssues)notes.push('Linked delivery mismatch — review.');if(fin.costMismatch)notes.push('Historical COGS mismatch — review.');if(to&&to>businessDate())notes.push('Future-dated period: includes recorded future events, not yet realized today.');warning.textContent=notes.join(' ');warning.classList.toggle('hidden',!notes.length);}
-        renderPaymentMethodBreakdown(fin.breakdown);
+        SanMawCustomOrderUI.receiptPanel(document.getElementById('adminReportReceipts'),fin,{from:from||'0001-01-01',to:to||businessDate(),today:businessDate()});
+        renderPaymentMethodBreakdown(fin.breakdown,fin.receiptSources);
     }
 
-    function renderPaymentMethodBreakdown(breakdown) {
+    function renderPaymentMethodBreakdown(breakdown,sources={}) {
         const grid = document.getElementById('paymentMethodBreakdownGrid');
         if (!grid) return;
         grid.innerHTML = '';
@@ -2017,6 +2031,7 @@
             div.innerHTML = `
                 <span class="font-bold text-slate-900 block border-b pb-0.5">${method}</span>
                 <div class="flex justify-between text-emerald-700 text-[11px]"><span>အဝင်:</span> <strong class="font-bold">+${Number(inflow).toLocaleString()}</strong></div>
+                <div class="receipt-method-source">Sales: ${Number(sources[method]?.sales||0).toLocaleString()} Ks · Order deposits: ${Number(sources[method]?.advances||0).toLocaleString()} Ks${sources[method]?.legacy?' · Legacy: '+Number(sources[method].legacy).toLocaleString()+' Ks':''}</div>
                 <div class="flex justify-between text-rose-600 text-[11px]"><span>အထွက်:</span> <strong class="font-bold">-${Number(outflow).toLocaleString()}</strong></div>
             `;
             grid.appendChild(div);
