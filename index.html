@@ -106,10 +106,10 @@
 <link rel="stylesheet" href="stock-photos.css">
 <link rel="stylesheet" href="admin-ui.css?v=3.7.0">
 <link rel="stylesheet" href="pos-premium-ui.css?v=3.7.0">
-<link rel="stylesheet" href="custom-orders.css?v=3.7.0"><link rel="stylesheet" href="ag-business-entry.css?v=3.7.1"></head>
+<link rel="stylesheet" href="custom-orders.css?v=3.7.0"><link rel="stylesheet" href="ag-business-entry.css?v=3.7.2"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
-<div class="ag-entry" aria-hidden="true"><div class="ag-entry-inner"><div class="ag-entry-mark"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M7 47 20 17l13 30M12 36h16" stroke="#e6cf9e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M53 23a15 15 0 1 0 1 20V33H42" stroke="#f7f6f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="ag-entry-name">AG Business</p><p class="ag-entry-caption">Business workspace</p><span class="ag-entry-rule"></span></div><span class="ag-entry-footer">Secure workspace</span></div>
+<div class="ag-entry" aria-hidden="true"><div class="ag-entry-inner"><div class="ag-entry-mark"><svg viewBox="300 225 650 805" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true"><path fill="#173b32" d="M627 249 919 780H875L627 325 376 780H332Z"/><path fill="#173b32" d="M774 568H704C559 568 441 660 441 793c0 120 91 213 212 213 56 0 103-16 139-43V795h18v-29H621v29h127v146c-27 18-60 27-95 27-91 0-166-74-166-175 0-111 96-200 222-201h65Z"/><path fill="#b49658" d="M368 567H886V592H368Z"/></svg></div><p class="ag-entry-name">AG Business</p><p class="ag-entry-caption">Business workspace</p><span class="ag-entry-rule"></span></div><span class="ag-entry-footer">Secure workspace</span></div>
 <script>(()=>{try{const el=document.querySelector('.ag-entry'),key='ag-business-entry-last',now=Date.now(),last=Number(sessionStorage.getItem(key)||0);const previous=document.referrer?new URL(document.referrer):null,nav=performance.getEntriesByType('navigation')[0]?.type,sameWorkspace=previous?.origin===location.origin&&['/','/index.html','/operations.html'].includes(previous.pathname)&&nav!=='reload';if(sameWorkspace||now-last<3500){el.dataset.skip='true'}else{sessionStorage.setItem(key,String(now));if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){document.body.dataset.agIntro='true';setTimeout(()=>delete document.body.dataset.agIntro,2100)}}}catch{}})();</script>
 <!-- Splash Screen -->
 <div id="splashScreen" class="fixed inset-0 bg-amber-900 dark:bg-amber-950 z-50 flex flex-col items-center justify-center text-white transition-opacity duration-300">
@@ -127,7 +127,7 @@
 <!-- Email & Password Login Modal -->
 <div id="googleLoginModal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-[80] flex items-center justify-center p-3 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-2xl text-center border border-slate-200 dark:border-slate-800">
-        <div class="ag-login-mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><path d="M7 47 20 17l13 30M12 36h16" stroke="#e6cf9e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M53 23a15 15 0 1 0 1 20V33H42" stroke="#f7f6f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="ag-login-mark" aria-hidden="true"><svg viewBox="300 225 650 805" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true"><path fill="#173b32" d="M627 249 919 780H875L627 325 376 780H332Z"/><path fill="#173b32" d="M774 568H704C559 568 441 660 441 793c0 120 91 213 212 213 56 0 103-16 139-43V795h18v-29H621v29h127v146c-27 18-60 27-95 27-91 0-166-74-166-175 0-111 96-200 222-201h65Z"/><path fill="#b49658" d="M368 567H886V592H368Z"/></svg></div>
         <div class="space-y-1">
             <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">AG Business</h2><p class="ag-login-label">SECURE WORKSPACE</p>
             <p class="text-xs text-slate-500 dark:text-slate-400">အီးမေးလ်နှင့် စကားဝှက်ဖြင့် ဝင်ရောက်ပါ</p>
@@ -1240,7 +1240,8 @@
             <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center"><i class="fa-solid fa-gear mr-2 text-amber-700"></i> ဆက်တင်များ (Settings)</h3>
             <button onclick="closeModal('settingsModal')" class="text-slate-400 font-bold text-xl">&times;</button>
         </div>
-        <div class="space-y-3 text-xs"><details class="pos-update-history"><summary><strong>App Version &amp; What's New</strong><span class="version-badge">v3.7.1</span></summary>
+        <div class="space-y-3 text-xs"><details class="pos-update-history"><summary><strong>App Version &amp; What's New</strong><span class="version-badge">v3.7.2</span></summary>
+<div class="pos-release"><h4>v3.7.2 · 30 Dec 2026</h4><ul><li>Owner-approved AG monogram and wordmark for splash and sign-in.</li></ul></div>
 <div class="pos-release"><h4>v3.7.1 · 30 Dec 2026</h4><ul><li>Refined AG Business sign-in and opening animation.</li></ul></div>
 <div class="pos-release"><h4>v3.7.0 · 30 Dec 2026</h4><ul><li>AG Business animated entry · Shop 1 San Maw only.</li><li>Daily Cash Closing: confirmed physical cash, variance and correction history.</li><li>Returns &amp; Refunds: verified sale, credit, refund, stock and reporting.</li></ul></div>
 <div class="pos-release"><h4>v3.6.0 · Database update</h4><ul><li>Independent POS records, audit history and verified backups.</li><li>Stock, receipts, orders and approvals use stable record identifiers.</li></ul></div>
