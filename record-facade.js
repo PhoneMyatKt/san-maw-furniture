@@ -1,4 +1,4 @@
-/* San Maw independent record facade — release candidate. */
+/* San Maw independent POS record facade v3.7.0 */
 (function(){const modules={"m0":function(module,exports,require){
 'use strict';
 const ROLES = new Set(['admin','gm','staff']);
@@ -621,8 +621,8 @@ module.exports={makeSettingsService};
 "m3":function(module,exports,require){
 'use strict';
 // Shared backup format; no Node-only dependencies.
-const TOP=['basketInventory','stockChanges','stockSkuKeys','basketDrafts','basketReceipts','basketDeliveries','saleMetadataChanges','customOrderRecords','customOrderActions','customOrderReceipts','expenses','purchases','outflowChanges','workerRecords','attendanceChanges','supplierRecords','supplierChanges','standaloneDeliveries','standaloneDeliveryChanges','approvalRequests','sanmaw_opening_cash','publicStock','publicSales','publicDeliveries','publicCustomSales','publicWorkers','publicSuppliers','publicStandaloneDeliveries'];
-const SUB={basketDrafts:['groups'],workerRecords:['attendance'],publicSales:['groups','receipts'],publicCustomSales:['receipts'],publicWorkers:['attendance']};
+const TOP=['basketInventory','stockChanges','stockSkuKeys','basketDrafts','basketReceipts','basketDeliveries','saleMetadataChanges','customOrderRecords','customOrderActions','customOrderReceipts','expenses','purchases','outflowChanges','workerRecords','attendanceChanges','supplierRecords','supplierChanges','standaloneDeliveries','standaloneDeliveryChanges','approvalRequests','sanmaw_opening_cash','sanmaw_cash_closings','basketReturns','basketReturnSales','pickupHandovers','publicBasketReturns','customReturns','customReturnSales','publicStock','publicSales','publicDeliveries','publicCustomSales','publicWorkers','publicSuppliers','publicStandaloneDeliveries'];
+const SUB={basketReturnSales:['lines'],basketDrafts:['groups'],workerRecords:['attendance'],publicSales:['groups','receipts'],publicCustomSales:['receipts'],publicWorkers:['attendance']};
 const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
 function serial(v){
  if(v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'){if(typeof v==='number'&&!Number.isFinite(v))throw Error('Invalid numeric backup field');return v}
@@ -650,11 +650,64 @@ module.exports={TOP,SUB,stable,serial,validPath,exportRows,photoRefs};
 },
 "m4":function(module,exports,require){
 'use strict';
+// Cross-link validation for return records in v4 backup, previous v4 remains valid.
+const {stable}=require('./return-backup-format.cjs');
+const M=['Cash','K Pay','UAB Pay','Banking'];
+const need=(x,m)=>{if(!x)throw Error(m)};
+const amt=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e12;
+const isDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+function validateReturnRows(rows){
+ const map=new Map(rows.map(r=>[r.path.join('/'),r.data])),get=(...p)=>{const x=map.get(p.join('/'));need(x,'Missing return backup link: '+p[0]);return x};
+ const all=col=>rows.filter(r=>r.path.length===2&&r.path[0]===col).map(r=>({id:r.path[1],...r.data}));
+ const sumMethods=e=>{need(e.methods&&Object.keys(e.methods).length===4&&M.every(m=>amt(e.methods[m]))&&M.reduce((n,m)=>n+e.methods[m],0)===e.refund,'Invalid backup refund methods');};
+ const ordinary=all('basketReturns'),custom=all('customReturns');
+ const bas=all('basketReturnSales'),cas=all('customReturnSales');
+ need(bas.length===new Set(ordinary.map(e=>e.saleId)).size&&cas.length===new Set(custom.map(e=>e.orderId)).size,'Return aggregate count mismatch');
+ for(const a of bas){
+  const d=get('basketDrafts',a.id),del=d.saleMeta.fulfillment==='delivery'?get('basketDeliveries',a.id):null,actual=del?del.completedDate:get('pickupHandovers',a.id).date,pub=get('publicBasketReturns',a.id),events=ordinary.filter(e=>e.saleId===a.id);
+  need(events.length&&d.state==='posted'&&d.received===d.total&&d.remaining===0&&(del?del.status==='completed':d.saleMeta.fulfillment==='pickup'&&isDate(actual)),'Invalid return backup source');
+  let credited=0,refunded=0,cogs=0,lastDate='';const qty=new Map();
+  for(const e of events){
+   const g=get('basketDrafts',a.id,'groups',e.groupId),l=g.items[e.stockId],key=e.groupId+'_'+e.stockId;sumMethods(e);
+   need(g.state==='settled'&&l&&!l.manual&&amt(e.qty)&&e.qty>0&&e.unitPrice===l.unitPrice&&e.unitCogs===l.unitCogs&&e.credit===e.qty*l.unitPrice&&e.refund===e.credit&&isDate(e.date)&&e.date>=actual&&e.date>=d.lastPaymentDate,'Return backup source mismatch');
+   const n=(qty.get(key)||0)+e.qty;need(n<=l.qty,'Return backup quantity exceeded');qty.set(key,n);
+   if(e.condition==='sellable'){const s=get('stockChanges',e.id);need(s.op==='return'&&s.stockId===e.stockId&&s.reason===e.reason&&s.before.unitCogs===e.unitCogs&&s.after.unitCogs===e.unitCogs&&s.after.onHand-s.before.onHand===e.qty&&s.after.revision===e.stockRevision&&e.cogsReversed===e.unitCogs*e.qty,'Return backup stock mismatch');}
+   else need(e.condition==='damaged'&&e.cogsReversed===0&&e.stockRevision===0,'Invalid return backup disposition');
+   credited+=e.credit;refunded+=e.refund;cogs+=e.cogsReversed;lastDate=e.date>lastDate?e.date:lastDate;
+  }
+  need(a.credited===credited&&a.refunded===refunded&&a.cogsReversed===cogs&&a.count===events.length&&a.lastDate===lastDate&&events.some(e=>e.id===a.lastReturnId&&e.date===lastDate)&&credited<=d.total&&cogs<=d.cogs,'Return backup aggregate mismatch');
+  need(stable(pub)===stable({credited:a.credited,refunded:a.refunded,count:a.count,lastDate:a.lastDate}),'Public return backup mismatch');
+  const lines=rows.filter(r=>r.path.length===4&&r.path[0]==='basketReturnSales'&&r.path[1]===a.id&&r.path[2]==='lines');
+  need(lines.length===qty.size&&lines.every(r=>qty.get(r.path[3])===r.data.qty&&events.some(e=>e.id===r.data.lastReturnId&&e.groupId+'_'+e.stockId===r.path[3])),'Return backup counter mismatch');
+ }
+ need(rows.filter(r=>r.path.length===4&&r.path[0]==='basketReturnSales').every(r=>map.has('basketReturnSales/'+r.path[1])),'Orphan return counter');
+ need(all('stockChanges').filter(e=>e.op==='return').every(e=>ordinary.some(r=>r.id===e.id&&r.condition==='sellable')),'Orphan return stock audit');
+ for(const a of cas){
+  const o=get('customOrderRecords',a.id),p=get('publicCustomSales',a.id),events=custom.filter(e=>e.orderId===a.id).sort((a,b)=>a.returnSequence-b.returnSequence),rs=all('customOrderReceipts').filter(r=>r.orderId===a.id).sort((a,b)=>a.sequence-b.sequence);
+  need(o.stage==='posted'&&events.length&&rs.length===o.paymentCount&&rs.every((r,i)=>r.sequence===i+1)&&rs.reduce((n,r)=>n+r.amount,0)===o.paid,'Custom return backup source mismatch');
+  let qty=0,credited=0,refunded=0,lastDate='',lastCount=0;
+  for(let i=0;i<events.length;i++){
+   const e=events[i];sumMethods(e);
+   need(e.returnSequence===i+1&&Number.isInteger(e.paymentCount)&&e.paymentCount>=lastCount&&e.paymentCount<=rs.length&&isDate(e.date)&&e.date>=o.postedDate&&e.date>=lastDate,'Custom return backup sequence mismatch');
+   const paid=rs.slice(0,e.paymentCount).reduce((n,r)=>n+r.amount,0),remaining=o.total-paid-credited+refunded;
+   need(rs.slice(0,e.paymentCount).every(r=>r.date<=e.date)&&rs.slice(e.paymentCount).every(r=>r.date>=e.date)&&e.paidBefore===paid&&e.remainingBefore===remaining&&remaining>=0&&amt(e.qty)&&e.qty>0&&e.unitPrice===o.unitPrice&&e.unitCogs===o.unitCost&&e.credit===e.qty*o.unitPrice&&e.refund===Math.max(0,e.credit-remaining)&&e.condition==='inspectionHold'&&e.cogsReversed===0,'Custom return backup credit mismatch');
+   qty+=e.qty;credited+=e.credit;refunded+=e.refund;lastDate=e.date;lastCount=e.paymentCount;need(qty<=o.qty&&credited<=o.total&&refunded<=paid,'Custom return backup limits exceeded');
+  }
+  need(a.qty===qty&&a.credited===credited&&a.refunded===refunded&&a.count===events.length&&a.lastDate===lastDate&&a.lastReturnId===events.at(-1).id&&p.remaining===o.total-o.paid-credited+refunded&&p.remaining>=0&&p.returnQty===qty&&p.returnCredits===credited&&p.refunds===refunded,'Custom return backup aggregate mismatch');
+ }
+ return true;
+}
+module.exports={validateReturnRows};
+
+},
+"m5":function(module,exports,require){
+'use strict';
 // Browser export of verified independent-record v4. No restore button and no
 // hidden download or production mutation. Existing legacy backup stays active
 // until this format is independently verified and cutover occurs.
-const {stable,serial,validPath,exportRows,photoRefs}=require('./record-backup-format.cjs');
+const {stable,serial,validPath,exportRows,photoRefs}=require('./return-backup-format.cjs');
 async function digest(s){const bytes=new TextEncoder().encode(s),hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));return Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')}
+const {validateReturnRows}=require('./validate-return-rows.cjs');
 const hash=v=>digest(stable(v));
 const validJpeg=v=>typeof v==='string'&&v.length>=8&&v.length<=140000&&/^[A-Za-z0-9+/]+={0,2}$/.test(v);
 async function validateBackup(bundle){
@@ -662,7 +715,7 @@ async function validateBackup(bundle){
  const {sha256,...rest}=bundle;if(sha256!==await hash(rest))throw Error('Backup checksum mismatch');
  const financial=bundle.financialSettings??{};if(Object.keys(financial).some(k=>!['mainCapital','pettyCashTarget'].includes(k))||Object.values(financial).some(v=>!Number.isFinite(v)||v<0))throw Error('Invalid financial settings');
  const paths=new Set();for(const r of bundle.rows){if(!validPath(r.path)||paths.has(r.path.join('/'))||!r.data||typeof r.data!=='object')throw Error('Invalid backup document');paths.add(r.path.join('/'))}
- const refs=new Map(photoRefs(bundle.rows).map(r=>[r.photoId,r.id])),seen=new Set();for(const p of bundle.photos){if(seen.has(p.id)||refs.get(p.id)!==p.stockId||!validJpeg(p.jpeg)||p.sha256!==await digest(p.jpeg))throw Error('Photo checksum or stock link mismatch');seen.add(p.id)}
+ validateReturnRows(bundle.rows);const refs=new Map(photoRefs(bundle.rows).map(r=>[r.photoId,r.id])),seen=new Set();for(const p of bundle.photos){if(seen.has(p.id)||refs.get(p.id)!==p.stockId||!validJpeg(p.jpeg)||p.sha256!==await digest(p.jpeg))throw Error('Photo checksum or stock link mismatch');seen.add(p.id)}
  if(seen.size!==refs.size)throw Error('Missing referenced photo');
  return true;
 }
@@ -682,7 +735,7 @@ async function makeBackup({db,api,businessDate,financialSettings={},previous=nul
 module.exports={makeBackup,validateBackup};
 
 },
-"m5":function(module,exports,require){
+"m6":function(module,exports,require){
 'use strict';
 // Read-only projection of a confirmed grouped transaction to v3.5.0's reporting
 // interface. Fulfillment completion and all UI mutation paths are separate gates.
@@ -729,7 +782,7 @@ function report(baskets,expenses,purchases,range){
 module.exports={project,report};
 
 },
-"m6":function(module,exports,require){
+"m7":function(module,exports,require){
 'use strict';
 function publicCustom(o){return {date:o.postedDate,custName:o.custName,custPhone:o.custPhone,custAddress:o.custAddress,itemName:o.itemName,qty:o.qty,unitPrice:o.unitPrice,total:o.total,remaining:o.total-o.paid,paid:o.paid,advanceCount:o.advanceCount,paymentCount:o.paymentCount,fulfillment:o.fulfillment,dueDate:o.promisedDate}}
 function publicCustomReceipt(r){return {date:r.date,amount:r.amount,paymentType:r.paymentType,sequence:r.sequence}}
@@ -740,7 +793,7 @@ function publicSupplier(s){return {name:s.name,phone:s.phone}}
 module.exports={publicCustom,publicCustomReceipt,publicOutflow,publicWorker,publicAttendance,publicSupplier};
 
 },
-"m7":function(module,exports,require){
+"m8":function(module,exports,require){
 'use strict';
 // Made-to-order jobs only; confirmed ordinary inventory sales remain separate.
 // All order operations use the same canonical ledger transaction as other POS writes.
@@ -881,13 +934,15 @@ if(typeof module==='object'&&module.exports)module.exports=api;else window.SanMa
 })();
 
 },
-"m8":function(module,exports,require){
+"m9":function(module,exports,require){
 'use strict';
-const {publicCustom,publicCustomReceipt}=require('./public-ops.cjs');
+const {publicCustom,publicCustomReceipt}=require('../../public-ops.cjs');
 // Staged independent custom order header, immutable action events and receipts.
 // Uses the actual old report semantics (quote is not sale, posted stage is sale).
-const old=require('../custom-order-v3435/files/custom-orders.js');
+const old=require('../../../custom-order-v3435/files/custom-orders.js');
+function publicWithReturn(o,a){const p=publicCustom(o);if(!a?.qty)return p;return {...p,remaining:p.remaining-a.credited+a.refunded,returnQty:a.qty,returnCredits:a.credited,refunds:a.refunded};}
 function makeCustomService({db,api,actorUid,role}){
+ if(db.app.options.projectId!=='sanmawfurniture-72d7f')throw Error('Incorrect POS project');
  if(!['admin','gm'].includes(role))throw Error('Manager access required');
  const {doc,runTransaction,serverTimestamp}=api;
  const head=id=>doc(db,'customOrderRecords',id),act=id=>doc(db,'customOrderActions',id),rec=id=>doc(db,'customOrderReceipts',id);
@@ -912,7 +967,7 @@ function makeCustomService({db,api,actorUid,role}){
    else if(action==='pay'){const d=amount(input.amount);if(!old.methods.includes(input.paymentType))throw Error('Invalid method');payload={amount:d,paymentType:input.paymentType};}
    else if(action==='post')payload={unitCost:amount(input.unitCost)};else if(['confirm','production','ready','cancel'].includes(action))payload={};else throw Error('Invalid action');
    if(as.exists()){const prior=as.data();if(prior.orderId!==orderId||prior.action!==action||prior.date!==date||prior.revision!==expectedRevision+1||!same(prior.payload,payload))throw Error('Action ID already used');return {already:true};}
-   let next;
+   let next,returned=null;
    if(action==='create'){
     if(before||expectedRevision!==0)throw Error('Order ID already used');
     next={id:orderId,revision:1,lastActionId:actionId,stage:'quotation',quoteDate:date,statusDate:date,confirmedDate:'',postedDate:'',...payload,paid:0,paymentCount:0,lastPaymentId:'',lastPaymentDate:'',advanceCount:0,unitCost:0,createdAt:serverTimestamp()};
@@ -929,7 +984,8 @@ function makeCustomService({db,api,actorUid,role}){
      else {if(before.stage!==stages[action][0])throw Error('Invalid order transition');next.stage=stages[action][1];if(action==='confirm')next.confirmedDate=date;}
      next.statusDate=date;
     }else if(action==='pay'){
-     if(!['confirmed','production','ready','posted'].includes(before.stage)||date<before.confirmedDate||before.lastPaymentDate&&date<before.lastPaymentDate||before.stage==='posted'&&date<before.postedDate||before.paid+payload.amount>before.total)throw Error('Invalid payment');
+     const returnedSnap=await tx.get(doc(db,'customReturnSales',orderId));returned=returnedSnap.exists()?returnedSnap.data():null;
+     if(!['confirmed','production','ready','posted'].includes(before.stage)||date<before.confirmedDate||before.lastPaymentDate&&date<before.lastPaymentDate||before.stage==='posted'&&date<before.postedDate||before.paid+payload.amount>before.total-(returned?.credited||0)+(returned?.refunded||0)||returned&&date<returned.lastDate)throw Error('Invalid payment');
      const pr=rec(actionId),ps=await tx.get(pr);if(ps.exists())throw Error('Receipt already exists');
      next.paid+=payload.amount;next.paymentCount++;next.lastPaymentId=actionId;next.lastPaymentDate=date;
      const v={orderId,date,amount:payload.amount,paymentType:payload.paymentType,sequence:next.paymentCount,actorUid,createdAt:serverTimestamp()};tx.set(pr,v);tx.set(doc(db,'publicCustomSales',orderId,'receipts',actionId),publicCustomReceipt(v));
@@ -938,7 +994,7 @@ function makeCustomService({db,api,actorUid,role}){
      Object.assign(next,{stage:'posted',postedDate:date,statusDate:date,advanceCount:before.paymentCount,unitCost:payload.unitCost});
     }
    }
-   tx.set(h,next);if(next.stage==='posted')tx.set(doc(db,'publicCustomSales',orderId),publicCustom(next));tx.set(a,{orderId,action,date,payload,revision:next.revision,actorUid,createdAt:serverTimestamp()});return {already:false,order:next};
+   tx.set(h,next);if(next.stage==='posted')tx.set(doc(db,'publicCustomSales',orderId),publicWithReturn(next,returned));tx.set(a,{orderId,action,date,payload,revision:next.revision,actorUid,createdAt:serverTimestamp()});return {already:false,order:next};
   });
  }
  return {transition};
@@ -952,10 +1008,10 @@ function projectCustom({header,actions,receipts}){
  const sale=order.stage==='posted'?old.saleFrom(order):null,delivery=order.deliveryId?old.deliveryFrom(order):null;
  return {order,sale,delivery};
 }
-module.exports={makeCustomService,projectCustom};
+module.exports={makeCustomService,projectCustom,publicWithReturn};
 
 },
-"m9":function(module,exports,require){
+"m10":function(module,exports,require){
 'use strict';
 // Standalone delivery schedules are strictly zero-value operational records.
 // Financial/COD deliveries must be tied to a sale instead.
@@ -991,13 +1047,13 @@ function projectStandalone(id,r){return {id,revision:r.revision??0,custName:r.cu
 module.exports={makeStandaloneDelivery,projectStandalone,safeDelivery};
 
 },
-"m10":function(module,exports,require){
+"m11":function(module,exports,require){
 'use strict';
 // Staged date-scoped report reads: no inventory or photo documents are needed
 // to compute profit/cash flow because the committed sale lines contain COGS.
 // Historical cutoff includes sales still outstanding at cutoff, even if later
 // settled. The old overall report remains a separately explicit, large query.
-const P=require('../custom-order-v3435/files/pos-core.js'),G=require('./grouped-report-adapter.cjs'),C=require('./custom-record-client.cjs'),{projectStandalone}=require('./standalone-delivery.cjs');
+const P=require('../../../custom-order-v3435/files/pos-core.js'),G=require('../../grouped-report-adapter.cjs'),C=require('./custom-return-order-client.cjs'),{projectStandalone}=require('../../standalone-delivery.cjs');
 function makeScopedReportReader({db,api}){
  const {doc,collection,getDoc,getDocsFromServer,query,where,orderBy}=api;
  let reads=0;
@@ -1011,7 +1067,7 @@ function makeScopedReportReader({db,api}){
   // Current unpaid or settled after the cutoff => relevant for outstanding.
   // Period receipts may reference sales from any date, and delivery date
   // filters may reference an older paid sale. Include those links.
-  const [period,unpaid,laterPaid,periodReceipts,dues,standalone,expenses,purchases,postedCustom,openCustom,laterCustom,customOutstanding,customReceipts,customDue,futureAdvances,openDues,openStandalone,quotedPeriod,statusPeriod]=await Promise.all([
+  const [period,unpaid,laterPaid,periodReceipts,dues,standalone,expenses,purchases,postedCustom,openCustom,laterCustom,customOutstanding,customReceipts,customDue,futureAdvances,openDues,openStandalone,quotedPeriod,statusPeriod,customReturnHistory]=await Promise.all([
    list(['basketDrafts'],...dates('date',from,to)),
    list(['basketDrafts'],where('remaining','>',0)),
    list(['basketDrafts'],where('lastPaymentDate','>',to)),
@@ -1027,12 +1083,12 @@ function makeScopedReportReader({db,api}){
    list(['publicCustomSales'],...dates('dueDate',from,to)),
    list(['customOrderReceipts'],where('date','>',today)),
    list(['basketDeliveries'],where('status','==','scheduled')),list(['standaloneDeliveries'],where('isCompleted','==',false)),
-   list(['customOrderRecords'],...dates('quoteDate',from,to)),list(['customOrderRecords'],...dates('statusDate',from,to))
+   list(['customOrderRecords'],...dates('quoteDate',from,to)),list(['customOrderRecords'],...dates('statusDate',from,to)),list(['customReturns'],where('date','<=',to))
   ]);
   const headMap=new Map([...period,...unpaid,...laterPaid].filter(h=>h.state==='posted').map(h=>[h.id,h]));
   for(const id of new Set([...periodReceipts.map(r=>r.draftId),...dues.map(r=>r.saleId),...openDues.map(r=>r.saleId)]))if(!headMap.has(id))headMap.set(id,await get(['basketDrafts',id]));
   const customMap=new Map([...postedCustom,...openCustom,...laterCustom,...quotedPeriod,...statusPeriod].map(o=>[o.id,o]));
-  for(const id of new Set([...customOutstanding.map(x=>x.id),...customReceipts.map(r=>r.orderId),...customDue.map(r=>r.id),...futureAdvances.map(r=>r.orderId)]))if(!customMap.has(id))customMap.set(id,await get(['customOrderRecords',id]));
+  for(const id of new Set([...customOutstanding.map(x=>x.id),...customReceipts.map(r=>r.orderId),...customDue.map(r=>r.id),...futureAdvances.map(r=>r.orderId),...customReturnHistory.map(r=>r.orderId)]))if(!customMap.has(id))customMap.set(id,await get(['customOrderRecords',id]));
   // Include orders that have a future handover and were confirmed by cutoff,
   // even if fully prepaid before the selected day.
   for(const o of await list(['customOrderRecords'],where('postedDate','>',to)))customMap.set(o.id,o);
@@ -1061,11 +1117,113 @@ function makeScopedReportReader({db,api}){
 module.exports={makeScopedReportReader};
 
 },
-"m11":function(module,exports,require){
+"m12":function(module,exports,require){
 'use strict';
-const P=require('../custom-order-v3435/files/pos-core.js'),V=require('../custom-order-v3435/files/ledger-validation.js'),{makeScopedReportReader}=require('./scoped-report-reader.cjs');
+// Read-only dated return adjustment.
+// Gross receipts retained; refunds recorded separately as actual cash outflow.
+const {makeScopedReportReader}=require('./scoped-return-base.cjs');
+const {project}=require('../../grouped-report-adapter.cjs');
+const {projectCustom}=require('./custom-return-order-client.cjs');
+const METHODS=['Cash','K Pay','UAB Pay','Banking'];
+const need=(v,m)=>{if(!v)throw Error(m)};
+const amount=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e12;
+const day=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+function applyReturns(f,events,range){
+ const a=structuredClone(f),credits=events.reduce((n,e)=>n+e.credit,0),refunds=events.reduce((n,e)=>n+e.refund,0),reversal=events.reduce((n,e)=>n+e.cogsReversed,0);
+ need(events.every(e=>day(e.date)&&e.date>=range.from&&e.date<=range.to&&amount(e.credit)&&amount(e.refund)&&amount(e.cogsReversed)&&(e.orderId?e.refund<=e.credit:e.credit===e.refund)&&METHODS.every(m=>amount(e.methods[m]))&&METHODS.reduce((n,m)=>n+e.methods[m],0)===e.refund),'Invalid return adjustment');
+ need([credits,refunds,reversal].every(amount),'Return report totals exceed supported range');
+ const byMethod=Object.fromEntries(METHODS.map(m=>[m,events.reduce((n,e)=>n+e.methods[m],0)]));
+ a.grossSales=f.bookedSales;a.returnCredits=credits;a.refunds=refunds;a.cogsReversed=reversal;a.refundsByMethod=byMethod;a.netReceived=f.revenue-refunds;
+ a.bookedSales-=credits;a.cogs-=reversal;a.grossProfit=a.bookedSales-a.cogs;a.netProfit=a.grossProfit-a.expenses;a.bookedGrossProfit=a.grossProfit;a.bookedNetProfit=a.netProfit;
+ for(const m of METHODS)a.breakdown[m].outflow+=byMethod[m];
+ a.netCashFlow-=refunds;a.cashNetChange=a.breakdown.Cash.inflow-a.breakdown.Cash.outflow;
+ return a;
+}
+function makeReturnReport({db,api}){
+ need(db.app.options.projectId==='sanmawfurniture-72d7f','Incorrect POS project');
+ const {collection,doc,getDocsFromServer,getDocFromServer,query,where,orderBy}=api;
+ let reads=0;
+ const list=async(path,...q)=>{const r=await getDocsFromServer(q.length?query(collection(db,...path),...q):collection(db,...path));reads+=Math.max(1,r.docs.length);return r.docs.map(d=>({id:d.id,...d.data()}));};
+ const get=async(...path)=>{const s=await getDocFromServer(doc(db,...path));reads++;need(s.exists(),'Missing return linkage');return s.data()};
+ async function verified(range){
+  const period=await list(['basketReturns'],where('date','>=',range.from),where('date','<=',range.to),orderBy('date'));
+  for(const saleId of new Set(period.map(e=>e.saleId))){
+   const [header,groups,receipts,all,anchor,lines,pub]=await Promise.all([
+    get('basketDrafts',saleId),list(['basketDrafts',saleId,'groups']),list(['basketReceipts'],where('draftId','==',saleId)),
+    list(['basketReturns'],where('saleId','==',saleId)),get('basketReturnSales',saleId),list(['basketReturnSales',saleId,'lines']),get('publicBasketReturns',saleId)
+   ]);
+   const delivery=header.saleMeta.fulfillment==='delivery'?await get('basketDeliveries',saleId):null;
+   const actual=delivery?delivery.completedDate:(await get('pickupHandovers',saleId)).date;
+   project({id:saleId,header,groups:Object.fromEntries(groups.map(g=>[g.id,g])),receipts,deliveryRecord:delivery});
+   need(header.state==='posted'&&header.remaining===0&&header.received===header.total&&(delivery?delivery.status==='completed':header.saleMeta.fulfillment==='pickup'&&day(actual)),'Return source is not fulfilled and fully paid');
+   const byLine=new Map();let credited=0,refunded=0,cogsReversed=0,latest='';
+   for(const e of all){
+    const g=groups.find(g=>g.id===e.groupId),l=g?.items[e.stockId],lineKey=e.groupId+'_'+e.stockId;
+    need(g?.state==='settled'&&l&&!l.manual&&amount(e.qty)&&e.qty>0&&e.unitPrice===l.unitPrice&&e.unitCogs===l.unitCogs&&e.credit===l.unitPrice*e.qty&&e.refund===e.credit&&day(e.date)&&e.date>=actual&&e.date>=header.lastPaymentDate&&Object.keys(e.methods).length===4&&METHODS.every(m=>amount(e.methods[m]))&&METHODS.reduce((n,m)=>n+e.methods[m],0)===e.refund,'Return disagrees with original sale');
+    need((e.condition==='damaged'&&e.cogsReversed===0&&e.stockRevision===0)||(e.condition==='sellable'&&e.cogsReversed===l.unitCogs*e.qty&&e.stockRevision>0),'Return disposition mismatch');
+    if(e.condition==='sellable'){const audit=await get('stockChanges',e.id);need(audit.op==='return'&&audit.stockId===e.stockId&&audit.reason===e.reason&&audit.before.unitCogs===e.unitCogs&&audit.after.unitCogs===e.unitCogs&&audit.after.onHand-audit.before.onHand===e.qty&&audit.after.revision===e.stockRevision,'Return stock history mismatch')}
+    const n=(byLine.get(lineKey)||0)+e.qty;need(n<=l.qty,'Return exceeds sold qty');byLine.set(lineKey,n);credited+=e.credit;refunded+=e.refund;cogsReversed+=e.cogsReversed;if(e.date>latest)latest=e.date;
+   }
+   need(anchor.credited===credited&&anchor.refunded===refunded&&anchor.cogsReversed===cogsReversed&&anchor.count===all.length&&anchor.lastDate===latest&&all.some(e=>e.id===anchor.lastReturnId&&e.date===latest)&&credited<=header.total&&cogsReversed<=header.cogs,'Return sale aggregate mismatch');
+   need(stable(pub)===stable({credited:anchor.credited,refunded:anchor.refunded,count:anchor.count,lastDate:anchor.lastDate}),'Public return summary differs');
+   need(lines.length===byLine.size&&lines.every(l=>byLine.get(l.id)===l.qty&&all.some(e=>e.id===l.lastReturnId&&e.groupId+'_'+e.stockId===l.id)),'Return quantity aggregate mismatch');
+   need(stable(period.filter(e=>e.saleId===saleId).sort((a,b)=>a.id.localeCompare(b.id)))===stable(all.filter(e=>e.date>=range.from&&e.date<=range.to).sort((a,b)=>a.id.localeCompare(b.id))),'Return period changed during read');
+  }
+  return period.sort((a,b)=>a.id.localeCompare(b.id));
+ }
+
+ async function customVerified(range){
+  const history=await list(['customReturns'],where('date','<=',range.to)),adjustments=[];
+  for(const orderId of new Set(history.map(e=>e.orderId))){
+   const [header,actions,receipts,all,anchor,publicSale]=await Promise.all([
+    get('customOrderRecords',orderId),list(['customOrderActions'],where('orderId','==',orderId)),list(['customOrderReceipts'],where('orderId','==',orderId)),
+    list(['customReturns'],where('orderId','==',orderId)),get('customReturnSales',orderId),get('publicCustomSales',orderId)
+   ]);
+   const h={...header,id:orderId};projectCustom({header:h,actions,receipts});
+   need(h.stage==='posted','Custom return source not handed over');
+   const rs=receipts.sort((a,b)=>a.sequence-b.sequence),events=all.sort((a,b)=>a.returnSequence-b.returnSequence);
+   let qty=0,credited=0,refunded=0,asOfCredit=0,asOfRefund=0,lastDate='',priorPaymentCount=0;
+   for(let i=0;i<events.length;i++){
+    const e=events[i];
+    need(e.returnSequence===i+1&&Number.isInteger(e.paymentCount)&&e.paymentCount>=priorPaymentCount&&e.paymentCount<=rs.length,'Custom return sequence mismatch');
+    const paid=rs.slice(0,e.paymentCount).reduce((n,r)=>n+r.amount,0),remaining=h.total-paid-credited+refunded;
+    need(e.paidBefore===paid&&e.remainingBefore===remaining&&remaining>=0&&e.date>=h.postedDate&&day(e.date)&&e.date>=lastDate&&rs.slice(0,e.paymentCount).every(r=>r.date<=e.date)&&rs.slice(e.paymentCount).every(r=>r.date>=e.date),'Custom return receipt-time mismatch');
+    need(amount(e.qty)&&e.qty>0&&e.unitPrice===h.unitPrice&&e.unitCogs===h.unitCost&&e.credit===e.qty*h.unitPrice&&e.refund===Math.max(0,e.credit-remaining)&&e.condition==='inspectionHold'&&e.cogsReversed===0&&Object.keys(e.methods).length===4&&METHODS.every(m=>amount(e.methods[m]))&&METHODS.reduce((n,m)=>n+e.methods[m],0)===e.refund,'Custom credit or refund mismatch');
+    qty+=e.qty;credited+=e.credit;refunded+=e.refund;lastDate=e.date;priorPaymentCount=e.paymentCount;
+    need(qty<=h.qty&&credited<=h.total&&refunded<=paid,'Custom return exceeds quantity or payment');
+    if(e.date<=range.to){asOfCredit+=e.credit;asOfRefund+=e.refund;}
+   }
+   need(anchor.qty===qty&&anchor.credited===credited&&anchor.refunded===refunded&&anchor.count===events.length&&anchor.lastDate===lastDate&&anchor.lastReturnId===events.at(-1).id,'Custom aggregate mismatch');
+   need(publicSale.remaining===h.total-h.paid-credited+refunded&&publicSale.returnQty===qty&&publicSale.returnCredits===credited&&publicSale.refunds===refunded&&publicSale.remaining>=0,'Custom public balance differs');
+   need(stable(history.filter(e=>e.orderId===orderId).sort((a,b)=>a.id.localeCompare(b.id)))===stable(events.filter(e=>e.date<=range.to).sort((a,b)=>a.id.localeCompare(b.id))),'Custom return history changed during read');
+   const paidAsOf=rs.filter(r=>r.date<=range.to).reduce((n,r)=>n+r.amount,0),reduction=asOfCredit-asOfRefund;
+   need(reduction>=0&&h.total-paidAsOf>=reduction,'Custom outstanding as-of mismatch');
+   adjustments.push({orderId,booked:h.postedDate>=range.from&&h.postedDate<=range.to,reduction});
+  }
+  return {events:history.filter(e=>e.date>=range.from).sort((a,b)=>a.id.localeCompare(b.id)),adjustments:adjustments.sort((a,b)=>a.orderId.localeCompare(b.orderId)),history:history.sort((a,b)=>a.id.localeCompare(b.id))};
+ }
+ async function load(range,today){
+   reads=0;const [a,c]=await Promise.all([verified(range),customVerified(range)]),base=await makeScopedReportReader({db,api}).load(range,today),[b,d]=await Promise.all([verified(range),customVerified(range)]);
+   need(stable(a)===stable(b)&&stable(c)===stable(d),'Return events changed during report');
+   const f=applyReturns(base.financial,[...b,...d.events],range);
+   for(const a of d.adjustments){
+    need(base.sales.some(s=>s.customOrderId===a.orderId),'Missing custom order in as-of report');
+    f.outstandingTotal-=a.reduction;if(a.booked)f.outstanding-=a.reduction;
+   }
+   need(f.outstandingTotal>=0&&f.outstanding>=0,'Historical outstanding adjustment invalid');
+   return {...base,financial:f,returns:[...b,...d.events],customReturnHistory:d.history,reads:base.reads+reads};
+ }
+ return {load};
+}
+module.exports={makeReturnReport,applyReturns};
+
+},
+"m13":function(module,exports,require){
+'use strict';
+const P=require('../../../custom-order-v3435/files/pos-core.js'),V=require('../../../custom-order-v3435/files/ledger-validation.js'),{makeReturnReport}=require('./return-report-pilot.cjs');
 function makeManagerRangeReader({db,api,inventorySession}){
- const {collection,query,where,orderBy,getDocsFromServer}=api,finance=makeScopedReportReader({db,api});
+ const {collection,query,where,orderBy,getDocsFromServer}=api,finance=makeReturnReport({db,api});
  const map=r=>r.docs.map(x=>({id:x.id,...x.data()}));
  async function list(path,...q){return map(await getDocsFromServer(q.length?query(collection(db,...path),...q):collection(db,...path)))}
  const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
@@ -1085,14 +1243,14 @@ function makeManagerRangeReader({db,api,inventorySession}){
   const ledger={stocks,sales,preorders:f.preorders,customOrders:f.orders,expenses:f.expenses.map(r=>out(r,'expenses')),purchases:f.purchases.map(r=>out(r,'purchases')),...ops,approvals:[]};
   V.assertOrdinaryLedger(ledger);
   const gm=P.snapshot(ledger,'gm',range); // existing as-of row and report definitions
-  return {ledger,financial:{...f.financial,stockCostMissing:gm.finance.stockCostMissing},scoped:true};
+  return {ledger,financial:{...f.financial,stockCostMissing:gm.finance.stockCostMissing},scoped:true,returns:f.returns,customReturnHistory:f.customReturnHistory};
  }
  return {load};
 }
 module.exports={makeManagerRangeReader};
 
 },
-"m12":function(module,exports,require){
+"m14":function(module,exports,require){
 'use strict';
 // One confirmed inventory subscription per authorized manager session. A
 // monotonic version on every catalogue/reserve/settle write prevents a delayed
@@ -1145,7 +1303,7 @@ function makeInventorySession({db,api,timeoutMs=30000}){
 module.exports={makeInventorySession};
 
 },
-"m13":function(module,exports,require){
+"m15":function(module,exports,require){
 'use strict';
 // Bounded inventory reads. No photo payloads fetched by a stock list/search.
 // Exact manager SKU lookup uses the case-insensitive canonical SKU index.
@@ -1181,7 +1339,7 @@ function makeCatalogReader({db,api,role}){
 module.exports={makeCatalogReader};
 
 },
-"m14":function(module,exports,require){
+"m16":function(module,exports,require){
 /* Date-specific opening cash reconciliation. Admin and GM only; distinct from the ledger. */
 'use strict';
 (() => {
@@ -1333,7 +1491,81 @@ module.exports={makeCatalogReader};
 })();
 
 },
-"m15":function(module,exports,require){
+"m17":function(module,exports,require){
+'use strict';
+const {publicCustom,publicCustomReceipt}=require('./public-ops.cjs');
+// Staged independent custom order header, immutable action events and receipts.
+// Uses the actual old report semantics (quote is not sale, posted stage is sale).
+const old=require('../custom-order-v3435/files/custom-orders.js');
+function makeCustomService({db,api,actorUid,role}){
+ if(!['admin','gm'].includes(role))throw Error('Manager access required');
+ const {doc,runTransaction,serverTimestamp}=api;
+ const head=id=>doc(db,'customOrderRecords',id),act=id=>doc(db,'customOrderActions',id),rec=id=>doc(db,'customOrderReceipts',id);
+ const id=x=>{if(typeof x!=='string'||!/^[A-Za-z0-9_-]{8,80}$/.test(x))throw Error('Invalid ID');return x};
+ const day=x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x)||!Number.isFinite(Date.parse(x))||new Date(x).toISOString().slice(0,10)!==x)throw Error('Invalid date');return x};
+ const amount=x=>{if(!Number.isSafeInteger(x)||x<=0||x>1e12)throw Error('Invalid amount');return x};
+ const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+ const same=(a,b)=>stable(a)===stable(b);
+ const quoteKeys=['custName','custPhone','custAddress','itemName','specification','qty','unitPrice','total','fulfillment','promisedDate'];
+ const quote=(input,quoteDate)=>{
+  // Reuse exactly the existing business validation for quoted data.
+  const base={customOrders:[],customOrderIds:[],customSaleWitnesses:[],customDeliveryWitnesses:[],sales:[],preorders:[],lastCustomNumericId:old.RESERVED_ID};
+  const q=old.transition(base,role,'create',{...input,date:quoteDate},quoteDate,'quote-validation','order-validation',0).order;
+  return Object.fromEntries(quoteKeys.map(k=>[k,q[k]]));
+ };
+ async function transition(orderId,actionId,action,input,expectedRevision){
+  id(orderId);id(actionId);const date=day(input.date);
+  return runTransaction(db,async tx=>{
+   const h=head(orderId),a=act(actionId),hs=await tx.get(h),as=await tx.get(a),before=hs.exists()?hs.data():null;
+   let payload;
+   if(action==='create'||action==='edit')payload=quote(input,action==='create'?date:before?.quoteDate??date);
+   else if(action==='pay'){const d=amount(input.amount);if(!old.methods.includes(input.paymentType))throw Error('Invalid method');payload={amount:d,paymentType:input.paymentType};}
+   else if(action==='post')payload={unitCost:amount(input.unitCost)};else if(['confirm','production','ready','cancel'].includes(action))payload={};else throw Error('Invalid action');
+   if(as.exists()){const prior=as.data();if(prior.orderId!==orderId||prior.action!==action||prior.date!==date||prior.revision!==expectedRevision+1||!same(prior.payload,payload))throw Error('Action ID already used');return {already:true};}
+   let next;
+   if(action==='create'){
+    if(before||expectedRevision!==0)throw Error('Order ID already used');
+    next={id:orderId,revision:1,lastActionId:actionId,stage:'quotation',quoteDate:date,statusDate:date,confirmedDate:'',postedDate:'',...payload,paid:0,paymentCount:0,lastPaymentId:'',lastPaymentDate:'',advanceCount:0,unitCost:0,createdAt:serverTimestamp()};
+   }else{
+    if(!before||before.revision!==expectedRevision||before.stage==='cancelled')throw Error('Order changed; refresh');
+    next={...before,revision:before.revision+1,lastActionId:actionId};
+    if(action==='edit'){
+     if(before.stage!=='quotation'||before.paid!==0||date<before.statusDate)throw Error('Quotation locked');
+     Object.assign(next,payload,{statusDate:date});
+    }else if(['confirm','production','ready','cancel'].includes(action)){
+     const stages={confirm:['quotation','confirmed'],production:['confirmed','production'],ready:['production','ready']};
+     if(date<before.statusDate)throw Error('Invalid status date');
+     if(action==='cancel'){if(before.stage==='posted'||before.paid!==0)throw Error('Order cannot be cancelled');next.stage='cancelled';}
+     else {if(before.stage!==stages[action][0])throw Error('Invalid order transition');next.stage=stages[action][1];if(action==='confirm')next.confirmedDate=date;}
+     next.statusDate=date;
+    }else if(action==='pay'){
+     if(!['confirmed','production','ready','posted'].includes(before.stage)||date<before.confirmedDate||before.lastPaymentDate&&date<before.lastPaymentDate||before.stage==='posted'&&date<before.postedDate||before.paid+payload.amount>before.total)throw Error('Invalid payment');
+     const pr=rec(actionId),ps=await tx.get(pr);if(ps.exists())throw Error('Receipt already exists');
+     next.paid+=payload.amount;next.paymentCount++;next.lastPaymentId=actionId;next.lastPaymentDate=date;
+     const v={orderId,date,amount:payload.amount,paymentType:payload.paymentType,sequence:next.paymentCount,actorUid,createdAt:serverTimestamp()};tx.set(pr,v);tx.set(doc(db,'publicCustomSales',orderId,'receipts',actionId),publicCustomReceipt(v));
+    }else if(action==='post'){
+     if(before.stage!=='ready'||date<before.statusDate||before.lastPaymentDate&&date<before.lastPaymentDate||payload.unitCost*before.qty>1e12)throw Error('Handover not ready');
+     Object.assign(next,{stage:'posted',postedDate:date,statusDate:date,advanceCount:before.paymentCount,unitCost:payload.unitCost});
+    }
+   }
+   tx.set(h,next);if(next.stage==='posted')tx.set(doc(db,'publicCustomSales',orderId),publicCustom(next));tx.set(a,{orderId,action,date,payload,revision:next.revision,actorUid,createdAt:serverTimestamp()});return {already:false,order:next};
+  });
+ }
+ return {transition};
+}
+function projectCustom({header,actions,receipts}){
+ const sorted=[...actions].sort((a,b)=>a.revision-b.revision),rs=[...receipts].sort((a,b)=>a.sequence-b.sequence);
+ const need=(x,msg)=>{if(!x)throw Error(msg)};
+ need(sorted.length===header.revision&&new Set(sorted.map(a=>a.id)).size===sorted.length&&sorted.every((a,i)=>a.orderId===header.id&&a.revision===i+1)&&sorted.at(-1)?.id===header.lastActionId,'Custom order history mismatch');
+ need(rs.length===header.paymentCount&&new Set(rs.map(r=>r.id)).size===rs.length&&rs.every((r,i)=>r.orderId===header.id&&r.sequence===i+1&&sorted.some(a=>a.id===r.id&&a.action==='pay'&&a.date===r.date&&a.payload.amount===r.amount&&a.payload.paymentType===r.paymentType))&&rs.reduce((n,r)=>n+r.amount,0)===header.paid&&header.paid<=header.total&&(!rs.length||rs.at(-1).id===header.lastPaymentId),'Custom receipts mismatch');
+ const order={...header,history:sorted.map(a=>({action:a.action,date:a.date,actionId:a.id})),actionIds:sorted.map(a=>a.id),receipts:rs.map(r=>({date:r.date,amount:r.amount,paymentType:r.paymentType,receiptId:r.id})),saleId:header.stage==='posted'?'custom-sale-'+header.id:0,deliveryId:header.stage==='posted'&&header.fulfillment==='delivery'?'custom-delivery-'+header.id:0};
+ const sale=order.stage==='posted'?old.saleFrom(order):null,delivery=order.deliveryId?old.deliveryFrom(order):null;
+ return {order,sale,delivery};
+}
+module.exports={makeCustomService,projectCustom};
+
+},
+"m18":function(module,exports,require){
 'use strict';
 // Read-side bridge for the staged independent collection schema. Raw manager
 // records are never sent to Staff. A trusted writer/public projection is still
@@ -1379,14 +1611,14 @@ function makeReader({db,api,inventorySession=null}){
 module.exports={makeReader,projectRecords};
 
 },
-"m16":function(module,exports,require){
+"m19":function(module,exports,require){
 'use strict';
 // Exact allow-listed projection; no cost or private accounting metadata.
 function publicStock(s){return {sku:s.sku,name:s.name,category:s.category,qty:s.onHand-s.reserved,salePrice:s.salePrice,photoId:s.photoId||'',hasSales:s.soldEver,status:s.status}}
 module.exports={publicStock};
 
 },
-"m17":function(module,exports,require){
+"m20":function(module,exports,require){
 'use strict';
 function publicSale(s){return {date:s.date,total:s.total,received:s.received,remaining:s.remaining,paymentCount:s.paymentCount,initialPaymentId:s.initialPaymentId,lastPaymentDate:s.lastPaymentDate,saleMeta:s.saleMeta,groupKeys:Object.keys(s.plan).filter(g=>s.plan[g].length).sort()}}
 function publicGroup(g){return {lines:g.itemIds.map(id=>{const l=g.items[id];return {itemName:l.itemName,sku:l.sku,qty:l.qty,unitPrice:l.unitPrice}})}}
@@ -1395,7 +1627,7 @@ function publicDelivery(d){return {saleId:d.saleId,status:d.status,dueDate:d.due
 module.exports={publicSale,publicGroup,publicReceipt,publicDelivery};
 
 },
-"m18":function(module,exports,require){
+"m21":function(module,exports,require){
 'use strict';
 const {publicStock}=require('./public-stock.cjs');
 const {publicSale,publicGroup,publicReceipt,publicDelivery}=require('./public-sale.cjs');
@@ -1526,7 +1758,7 @@ function createGroupedService({db,api,actorUid,role}){
 module.exports={createGroupedService};
 
 },
-"m19":function(module,exports,require){
+"m22":function(module,exports,require){
 'use strict';
 const {publicStock}=require('./public-stock.cjs');
 const {publicOutflow}=require('./public-ops.cjs');
@@ -1612,7 +1844,7 @@ function makeCatalogService({db,api,actorUid,role}){
 module.exports={makeCatalogService};
 
 },
-"m20":function(module,exports,require){
+"m23":function(module,exports,require){
 'use strict';
 const {publicOutflow}=require('./public-ops.cjs');
 // Admin-only reviewed correction. It is a revision, not a second cash movement.
@@ -1650,7 +1882,7 @@ function activeOutflows(rows){return rows.filter(r=>(r.status??'active')==='acti
 module.exports={makeOutflowCorrections,activeOutflows};
 
 },
-"m21":function(module,exports,require){
+"m24":function(module,exports,require){
 'use strict';
 const {publicWorker,publicAttendance,publicSupplier}=require('./public-ops.cjs');
 // Staged independent staff directory, dated attendance and supplier records.
@@ -1696,7 +1928,7 @@ function makeOperationsRecords({db,api,actorUid,role}){
 module.exports={makeOperationsRecords};
 
 },
-"m22":function(module,exports,require){
+"m25":function(module,exports,require){
 'use strict';
 // Translate a single legacy Admin form mutation into a staged record operation.
 // Explicitly allow only fully implemented independent-record workflows.
@@ -1774,7 +2006,7 @@ async function applyMutation(facade,x){
 module.exports={prepareMutation,applyMutation};
 
 },
-"m23":function(module,exports,require){
+"m26":function(module,exports,require){
 'use strict';
 // Correct customer/address/due date without changing any accounting field,
 // receipt or inventory history. Admin-only, immutable change event.
@@ -1811,13 +2043,260 @@ function makeSaleMetadata({db,api,actorUid,role}){
 module.exports={makeSaleMetadata};
 
 },
-"m24":function(module,exports,require){
+"m27":function(module,exports,require){
+'use strict';
+(() => {
+// These checks deliberately validate data, never rewrite it. Error messages
+// contain a constant collection/row/field path, not customer or credential data.
+const fail=(path,reason)=>{throw Error('ledger-integrity: '+path+' ('+reason+'); no data changed. Admin review required.');};
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const absent=v=>v===undefined||v===null||v==='';
+const MAX=Number.MAX_SAFE_INTEGER,PM=new Set(['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking','Unassigned']);
+const ordinaryKeys=['stocks','sales','expenses','purchases','preorders','workers','suppliers','approvals'];
+const P=path=>String(path); // internal static field paths only
+function object(v,p){if(!rec(v))fail(p,'expected record');return v;}
+function array(v,p){if(!Array.isArray(v))fail(p,'expected list');return v;}
+function text(v,p,{optional=false}={}){if(optional&&absent(v))return;if(typeof v!=='string')fail(p,'expected text');}
+function boolean(v,p,{optional=false}={}){if(optional&&absent(v))return;if(typeof v!=='boolean')fail(p,'expected boolean');}
+function number(v,p,{optional=false,min=0,integer=false,max=MAX}={}){
+ if(optional&&absent(v))return null;
+ // Older Admin versions sometimes persisted decimal strings. Accept them only
+ // if unambiguously numeric, finite and within the supported safe range.
+ if(!(typeof v==='number'||typeof v==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim())))fail(p,'invalid number');
+ const n=Number(v);if(!Number.isFinite(n)||n<min||n>max||integer&&!Number.isSafeInteger(n))fail(p,'invalid amount/quantity');
+ return n;
+}
+function day(v,p,{optional=false}={}){
+ if(optional&&absent(v))return null;
+ if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v+'T00:00:00Z'))||new Date(v+'T00:00:00Z').toISOString().slice(0,10)!==v)fail(p,'invalid date');
+ return v;
+}
+function identifier(v,p,{optional=false}={}){
+ if(optional&&absent(v))return;
+ if(typeof v==='number'){number(v,p,{min:1,integer:true});return;}
+ if(typeof v!=='string'||!v.trim()||v.length>160)fail(p,'invalid record id');
+}
+function fields(o,p,keys,fn){for(const k of keys)if(own(o,k))fn(o[k],p+'.'+k,{optional:true});}
+function match(a,b){return Math.abs(a-b)<=Math.max(1e-7,Number.EPSILON*Math.max(Math.abs(a),Math.abs(b))*8);}
+function unique(rows,key,p,normalize=String){
+ const seen=new Set();rows.forEach((r,i)=>{if(absent(r[key]))return;const v=normalize(r[key]);if(seen.has(v))fail(p+'['+i+'].'+key,'duplicate identifier');seen.add(v);});
+}
+function dateRow(o,p,key='date'){day(o[key],p+'.'+key);}
+function stock(o,p){
+ object(o,p);if(typeof o.sku!=='string'||!o.sku.trim())fail(p+'.sku','missing SKU');
+ text(o.name,p+'.name');number(o.qty,p+'.qty',{integer:true});number(o.salePrice,p+'.salePrice');
+ fields(o,p,['category','photoId'],text);fields(o,p,['cogs'],number);
+ if(!absent(o.photoId)&&!/^[A-Za-z0-9_-]{1,80}$/.test(o.photoId))fail(p+'.photoId','invalid photograph reference');
+ if(own(o,'hasSales'))boolean(o.hasSales,p+'.hasSales');
+}
+function saleLine(o,p){
+ object(o,p);const qty=number(o.qty,p+'.qty',{min:1,integer:true}),price=number(o.unitPrice,p+'.unitPrice');
+ fields(o,p,['itemName','sku'],text);if(!absent(o.stockIndex))number(o.stockIndex,p+'.stockIndex',{integer:true});
+ const c=number(o.cogs,p+'.cogs',{optional:true});
+ if(!Number.isFinite(qty*price)||qty*price>MAX||c!==null&&qty*c>MAX)fail(p,'line total outside safe range');
+ return {qty,price,c};
+}
+function receipt(o,p,saleDate,custom){
+ object(o,p);const d=day(o.date,p+'.date'),a=number(o.amount,p+'.amount',{min:Number.MIN_VALUE});
+ if(!PM.has(o.paymentType))fail(p+'.paymentType','unknown explicit receipt method');
+ if(!custom&&d<saleDate)fail(p+'.date','receipt before sale');
+ fields(o,p,['receiptId'],text);
+ return a;
+}
+function sale(o,p,{projected=false}={}){
+ object(o,p);const saleDate=day(o.date,p+'.date');
+ fields(o,p,['id'],identifier);fields(o,p,['custName','custPhone','custAddress','itemName','paymentType','deliveryType','fulfillment','customOrderId'],text);
+ fields(o,p,['deliveryDate','orderConfirmedDate'],day);
+ fields(o,p,['legacyPaymentDateAssumed'],boolean);
+ if(!absent(o.stockIndex))number(o.stockIndex,p+'.stockIndex',{integer:true});
+ if(own(o,'orderAdvanceCount'))number(o.orderAdvanceCount,p+'.orderAdvanceCount',{integer:true});
+ const q=number(o.qty,p+'.qty',{optional:true,min:1,integer:true}),price=number(o.unitPrice,p+'.unitPrice',{optional:true}),c=number(o.cogs,p+'.cogs',{optional:true});
+ let computed=null,knownCost=null;
+ if(own(o,'items')&&o.items!==null){
+   const rows=array(o.items,p+'.items');
+   if(rows.length){
+     const lines=rows.map((x,i)=>saleLine(x,p+'.items['+i+']'));
+     computed=lines.reduce((n,x)=>n+x.qty*x.price,0);
+     const lineQty=lines.reduce((n,x)=>n+x.qty,0);
+     if(q!==null&&q!==lineQty)fail(p+'.qty','inconsistent item quantity');
+     // A genuine zero or missing historical line cost is unknown, not evidence
+     // of a trustworthy mismatch. The financial report still marks provisional.
+     if(lines.every(x=>x.c!==null&&x.c>0))knownCost=lines.reduce((n,x)=>n+x.qty*x.c,0);
+   }
+ }
+ // Legacy single-line records may only carry aggregate total. If quantity and
+ // price exist they are still validated, but do not infer a conflict from a
+ // historical average unit price or unrecorded discount.
+ if(computed===null&&q!==null&&price!==null)computed=q*price;
+ if(knownCost===null&&(!Array.isArray(o.items)||!o.items.length)&&q!==null&&c!==null&&c>0)knownCost=q*c;
+ const stored=number(o.total,p+'.total',{optional:true}),total=stored??computed;
+ if(total===null||!Number.isFinite(total)||total<0||total>MAX)fail(p+'.total','no reliable sale amount');
+ // Legacy aggregate-only sale rows are normalized by staffView into one
+ // synthetic line with zero unit price. The canonical ledger has already been
+ // checked; do not deny Staff access because of that historical display shape.
+ const aggregateOnlyProjection=projected&&Array.isArray(o.items)&&o.items.length===1&&computed===0&&stored>0;
+ if(Array.isArray(o.items)&&o.items.length&&stored!==null&&computed!==null&&!match(stored,computed)&&!aggregateOnlyProjection)fail(p+'.total','inconsistent item total');
+ const aggregate=number(o.totalCogs,p+'.totalCogs',{optional:true});
+ if(aggregate!==null&&knownCost!==null&&!match(aggregate,knownCost))fail(p+'.totalCogs','inconsistent historical line cost');
+ const deposit=number(o.deposit,p+'.deposit',{optional:true}),remaining=number(o.remaining,p+'.remaining',{optional:true});
+ if(deposit!==null&&deposit>total&&!match(deposit,total)||remaining!==null&&remaining>total&&!match(remaining,total))fail(p,'deposit or outstanding exceeds sale total');
+ const custom=!!o.customOrderId||o.deliveryType==='Custom Order';
+ const hasReturns=projected&&own(o,'returnCredits');
+ const credits=hasReturns?number(o.returnCredits,p+'.returnCredits',{integer:true,max:total}):0,refunds=hasReturns?number(o.refunds,p+'.refunds',{integer:true,max:credits}):0;
+ if(hasReturns&&custom){const qty=number(o.returnQty,p+'.returnQty',{integer:true,min:1,max:q??MAX});if(qty<1)fail(p,'invalid returned quantity');}
+
+ if(own(o,'payments')&&o.payments!==null){
+   const list=array(o.payments,p+'.payments');
+   const sum=list.reduce((n,x,i)=>n+receipt(x,p+'.payments['+i+']',saleDate,custom),0);
+   if(!Number.isFinite(sum)||sum>total&&!match(sum,total)||remaining===null||refunds>sum||!match(total-sum-credits+refunds,remaining))fail(p+'.payments','receipt total does not match remaining balance');
+ }else if(deposit!==null&&remaining!==null&&remaining>0&&!match(deposit+remaining,total)){
+   fail(p,'legacy deposit and remaining balance do not match');
+ }
+ return total;
+}
+function cashRow(o,p){
+ object(o,p);dateRow(o,p);number(o.amount,p+'.amount');
+ fields(o,p,['id'],identifier);fields(o,p,['title','category','supplier','paymentType'],text);
+}
+function delivery(o,p,{projected=false}={}){
+ object(o,p);day(o.pickupDate??o.date,p+'.pickupDate');if(!absent(o.date))day(o.date,p+'.date');
+ fields(o,p,['id','saleId'],identifier);
+ fields(o,p,['custName','phone','custPhone','where','location','day','note','itemDesc','fulfillment','deliveryType','paymentType','customOrderId'],text);
+ fields(o,p,['completedAt'],day);fields(o,p,['isArrived','isCompleted'],boolean);
+ const dep=number(o.deposit,p+'.deposit',{optional:true}),full=number(o.fullPrice,p+'.fullPrice',{optional:true}),rem=number(o.remaining,p+'.remaining',{optional:true}),original=number(o._originalDeposit,p+'._originalDeposit',{optional:true});
+ if(full!==null&&[dep,rem,original].some(n=>n!==null&&n>full&&!match(n,full)))fail(p,'delivery payments exceed total');
+ const credits=projected&&own(o,'returnCredits')?number(o.returnCredits,p+'.returnCredits',{integer:true,max:full??MAX}):0;
+ const refunds=projected&&own(o,'refunds')?number(o.refunds,p+'.refunds',{integer:true,max:credits}):0;
+ if(full!==null&&dep!==null&&rem!==null&&o.saleId!=null&&(!match(dep+rem,full-credits+refunds)||refunds>dep))fail(p,'linked delivery balance mismatch');
+ // Legacy unlinked delivery completion may lack an actual completion date.
+}
+function worker(o,p){
+ object(o,p);fields(o,p,['id'],identifier);text(o.name,p+'.name');fields(o,p,['role'],text);fields(o,p,['salary','wage'],number);
+ if(!absent(o.attendance)){object(o.attendance,p+'.attendance');for(const [d,s]of Object.entries(o.attendance)){day(d,p+'.attendance.date');if(!['present','absent','leave'].includes(s))fail(p+'.attendance','invalid status');}}
+}
+function supplier(o,p){object(o,p);fields(o,p,['id'],identifier);text(o.name,p+'.name');fields(o,p,['phone'],text);}
+function approval(o,p){
+ object(o,p);fields(o,p,['id','targetId'],identifier);
+ fields(o,p,['type','custName','detail','actionType'],text);
+ if(!absent(o.targetIndex))number(o.targetIndex,p+'.targetIndex',{integer:true});
+ if(!absent(o.newData)){
+  if(o.type==='sale_edit')sale(o.newData,p+'.newData');
+  else if(o.type==='expense_edit')cashRow(o.newData,p+'.newData');
+  else if(o.type==='preorder_edit')delivery(o.newData,p+'.newData');
+  else if(o.type==='stock_edit')stock(o.newData,p+'.newData');
+  else object(o.newData,p+'.newData');
+ }
+}
+const validators={stocks:stock,sales:sale,expenses:cashRow,purchases:cashRow,preorders:delivery,workers:worker,suppliers:supplier,approvals:approval};
+function rows(raw,k,required=false){
+ if(!own(raw,k)){if(required)fail(k,'missing list');return [];}
+ return array(raw[k],k);
+}
+function validateRows(raw,keys){
+ for(const k of keys){const rs=rows(raw,k,k==='stocks'||k==='sales');rs.forEach((r,i)=>validators[k](r,k+'['+i+']'));if(k==='stocks')unique(rs,'sku',k,x=>String(x).toLowerCase());else unique(rs,'id',k);}
+}
+function assertFinancialRows(sales,expenses,purchases,deliveries){
+ const raw={sales,expenses,purchases,preorders:deliveries};
+ validateRows(raw,['sales','expenses','purchases','preorders']);return true;
+}
+function assertOrdinaryLedger(raw){
+ object(raw,'ledger');validateRows(raw,ordinaryKeys);
+ const sales=rows(raw,'sales',true),preorders=rows(raw,'preorders');
+ const linked=new Set(),saleMap=new Map(sales.filter(s=>!absent(s.id)).map(s=>[String(s.id),s]));
+ preorders.forEach((d,i)=>{
+  if(absent(d.saleId))return;const p='preorders['+i+']',key=String(d.saleId),s=saleMap.get(key);
+  if(!s||linked.has(key))fail(p+'.saleId','missing or duplicate linked sale');
+  linked.add(key);
+  const total=sale(s,'linkedSale');
+  const full=number(d.fullPrice,p+'.fullPrice',{optional:true}),rem=number(d.remaining,p+'.remaining',{optional:true}),saleRem=number(s.remaining,'linkedSale.remaining',{optional:true});
+  if(full!==null&&!match(total,full)||rem!==null&&saleRem!==null&&!match(rem,saleRem))fail(p,'linked sale amount or balance mismatch');
+  if(d.isCompleted===true&&!s.customOrderId&&saleRem!==null&&saleRem>0)fail(p,'ordinary completed delivery has unpaid balance');
+ });
+ // Fulfillment was introduced with explicit receipt records. Older rows lacking
+ // that modern pair are not required to have a link invented retroactively.
+ for(const [i,s]of sales.entries())if(s.fulfillment==='delivery'&&Array.isArray(s.payments)&&!linked.has(String(s.id)))fail('sales['+i+'].fulfillment','missing linked delivery');
+ if(own(raw,'settings')&&!absent(raw.settings)){object(raw.settings,'settings');fields(raw.settings,'settings',['mainCapital','pettyCashTarget'],number);}
+ return true;
+}
+// A projection uses a structural allow-list recursively, so a private field
+// nested in an ostensibly public text, amount or row is rejected, not hidden.
+const set=s=>new Set(s.split(' '));
+const projection={
+ stocks:set('sku category name qty salePrice photoId hasSales'),
+ sales:set('id custName itemName qty total paymentType deliveryType date deposit remaining custPhone custAddress fulfillment deliveryDate payments legacyPaymentDateAssumed items returnQty returnCredits refunds'),
+ expenses:set('id title category paymentType amount date'),
+ workers:set('id name role attendance'),
+ deliveries:set('id custName phone where pickupDate day note isArrived isCompleted deposit fullPrice remaining saleId fulfillment deliveryType paymentType completedAt returnCredits refunds'),
+ purchases:set('id title supplier amount date paymentType'),
+ suppliers:set('id name phone')
+};
+const scalarFields=set('id sku category name qty salePrice photoId hasSales custName itemName total paymentType deliveryType date deposit remaining custPhone custAddress fulfillment deliveryDate legacyPaymentDateAssumed title amount role phone where pickupDate day note isArrived isCompleted fullPrice saleId completedAt supplier returnQty returnCredits refunds');
+function allowKeys(o,p,keys){object(o,p);for(const k of Object.keys(o))if(!keys.has(k))fail(p,'unexpected field in Staff projection');}
+function scalar(v,p){if(v!==null&&typeof v!=='string'&&typeof v!=='boolean'&&typeof v!=='number')fail(p,'nested value in scalar Staff field');if(typeof v==='number'&&!Number.isFinite(v))fail(p,'nonfinite Staff field');}
+function projectRow(o,p,keys){
+ allowKeys(o,p,keys);
+ for(const [k,v]of Object.entries(o)){
+  if(scalarFields.has(k)){scalar(v,p+'.'+k);continue;}
+  if(k==='items'||k==='payments'){
+   if(k==='payments'&&v===null)continue;
+   const sub=k==='items'?set('itemName qty unitPrice'):set('date amount paymentType');
+   array(v,p+'.'+k).forEach((line,i)=>{const lp=p+'.'+k+'['+i+']';allowKeys(line,lp,sub);for(const value of Object.values(line))scalar(value,lp);if(k==='items'){number(line.qty,lp+'.qty',{integer:true,min:1});number(line.unitPrice,lp+'.unitPrice');fields(line,lp,['itemName'],text);}else{day(line.date,lp+'.date');number(line.amount,lp+'.amount',{min:Number.MIN_VALUE});if(!PM.has(line.paymentType))fail(lp+'.paymentType','invalid method');}});
+  }else if(k==='attendance'){
+   object(v,p+'.attendance');for(const [d,status]of Object.entries(v)){day(d,p+'.attendance.date');if(!['present','absent','leave'].includes(status))fail(p+'.attendance','invalid attendance');}
+  }else fail(p,'unexpected nested Staff field');
+ }
+}
+function assertStaffProjection(v){
+ allowKeys(v,'staffProjection',set('role from to stocks sales expenses workers deliveries purchases suppliers publishedAt'));
+ if(v.role!=='staff')fail('staffProjection.role','incorrect role');
+ day(v.from,'staffProjection.from');day(v.to,'staffProjection.to');if(v.from>v.to)fail('staffProjection','invalid range');
+ for(const [k,allowed]of Object.entries(projection)){const rs=(!own(v,k)&&['purchases','suppliers'].includes(k))?[]:array(v[k],'staffProjection.'+k);rs.forEach((o,i)=>{const p='staffProjection.'+k+'['+i+']';projectRow(o,p,allowed);validators[k==='deliveries'?'preorders':k](o,p,{projected:true});});}
+ // The server timestamp is the only nested non-row object. Validate its own
+ // enumerable keys; never accept a private object disguised as a timestamp.
+ if(own(v,'publishedAt')&&v.publishedAt!==null){
+  const t=object(v.publishedAt,'staffProjection.publishedAt');
+  allowKeys(t,'staffProjection.publishedAt',set('seconds nanoseconds'));
+  if(!Number.isSafeInteger(t.seconds)||!Number.isSafeInteger(t.nanoseconds)||t.nanoseconds<0||t.nanoseconds>=1e9)fail('staffProjection.publishedAt','invalid timestamp');
+ }
+ return true;
+}
+// Private backup includes financial/customer records by design. It must never
+// include authentication material in arbitrary nested ledger/approval fields.
+const secretKeys=new Set('pin adminpin staffpin password passwd passphrase passwordhash pwd token authtoken accesstoken refreshtoken idtoken sessiontoken sessioncookie cookie secret clientsecret apikey privatekey credential credentials authorization otp verificationcode'.split(' '));
+function assertBackupPrivacy(bundle){
+ object(bundle,'backup');
+ const walk=(v,p)=>{
+  if(typeof v==='number'&&!Number.isFinite(v))fail(p,'nonfinite backup value');
+  if(Array.isArray(v))v.forEach((x,i)=>walk(x,p+'['+i+']'));
+  else if(rec(v))for(const [k,x]of Object.entries(v)){
+   const n=k.toLowerCase().replace(/[^a-z0-9]/g,'');
+   if(secretKeys.has(n)||/(?:password|passwd|passphrase|credential|accesstoken|refreshtoken|authtoken|sessioncookie|privatekey|clientsecret)$/.test(n))fail(p,'unexpected authentication field');
+   // Never echo an untrusted key: it may itself contain sensitive data.
+   walk(x,p+'.field');
+  }
+ };
+ walk(bundle,'backup');
+ if(bundle.financialSettings){allowKeys(bundle.financialSettings,'backup.financialSettings',set('mainCapital pettyCashTarget'));fields(bundle.financialSettings,'backup.financialSettings',['mainCapital','pettyCashTarget'],number);}
+ if(bundle.ledger&&bundle.photos){
+  const photos=object(bundle.photos,'backup.photos');
+  for(const [id,value]of Object.entries(photos)){if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)||typeof value!=='string'||value.length<8||value.length>140000||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))fail('backup.photos','invalid photo');}
+  for(const s of bundle.ledger.stocks||[])if(s.photoId&&!own(photos,s.photoId))fail('backup.photos','missing referenced photo');
+ }
+ return true;
+}
+const api={assertOrdinaryLedger,assertFinancialRows,assertStaffProjection,assertBackupPrivacy};
+if(typeof module==='object'&&module.exports)module.exports=api;else window.SanMawLedgerValidation=api;
+})();
+
+},
+"m28":function(module,exports,require){
 'use strict';
 // Staff reads only allow-listed public collections; canonical costs never
 // reach this client. Date-filtered records and paginated inventory avoid the
 // whole-shop full inventory scan for each Staff refresh.
-const {projectStandalone}=require('./standalone-delivery.cjs');
-const V=require('../custom-order-v3435/files/ledger-validation.js');
+const {projectStandalone}=require('../../standalone-delivery.cjs');
+const V=require('./staff-return-validation.cjs');
 function makeStaffReader({db,api}){
  const {collection,doc,getDocsFromServer,getDoc,query,where,orderBy,limit,startAfter}=api;
  const map=r=>r.docs.map(d=>({id:d.id,...d.data()}));
@@ -1833,22 +2312,23 @@ function makeStaffReader({db,api}){
   return {stocks:shown.map(r=>pick(r,['sku','name','category','qty','salePrice','photoId','hasSales'])),nextSku:rows.length>size?shown.at(-1).sku:null};
  }
  async function ordinary(h){
-  const gs=await list('publicSales',h.id,'groups'),rs=await list('publicSales',h.id,'receipts');
+  const gs=await list('publicSales',h.id,'groups'),rs=await list('publicSales',h.id,'receipts'),ret=await getDoc(doc(db,'publicBasketReturns',h.id)),a=ret.exists()?ret.data():null;
   assert(gs.length===h.groupKeys.length&&gs.every(g=>h.groupKeys.includes(g.id)), 'Sale lines syncing; retry');
   assert(rs.length===h.paymentCount&&rs.reduce((n,r)=>n+r.amount,0)===h.received&&h.total-h.received===h.remaining,'Sale payments syncing; retry');
   const lines=gs.sort((a,b)=>a.id.localeCompare(b.id)).flatMap(g=>g.lines.map(l=>pick(l,['itemName','qty','unitPrice'])));
   assert(lines.length&&lines.reduce((n,l)=>n+l.qty*l.unitPrice,0)===h.total&&money(h.remaining),'Sale totals mismatch');
+  if(a)assert(money(a.credited)&&a.credited<=h.total&&a.refunded===a.credited,'Return summary mismatch');
   const sorted=rs.sort((a,b)=>(a.id===h.initialPaymentId?-1:b.id===h.initialPaymentId?1:a.date.localeCompare(b.date)||a.id.localeCompare(b.id)));
   const initial=sorted.find(r=>r.id===h.initialPaymentId),m=h.saleMeta;
-  return {id:h.id,custName:m.customer,custPhone:m.phone,custAddress:m.address,itemName:lines.map(l=>l.itemName).join(', '),qty:lines.reduce((n,l)=>n+l.qty,0),total:h.total,paymentType:initial?.paymentType??'Unassigned',deliveryType:m.paymentStatus,date:h.date,deposit:m.paymentStatus==='Full Paid'?0:(initial?.amount??0),remaining:h.remaining,fulfillment:m.fulfillment,...(m.fulfillment==='delivery'?{deliveryDate:m.dueDate}:{}),payments:sorted.map(r=>pick(r,['date','amount','paymentType'])),items:lines};
+  return {id:h.id,custName:m.customer,custPhone:m.phone,custAddress:m.address,itemName:lines.map(l=>l.itemName).join(', '),qty:lines.reduce((n,l)=>n+l.qty,0),total:h.total,paymentType:initial?.paymentType??'Unassigned',deliveryType:m.paymentStatus,date:h.date,deposit:m.paymentStatus==='Full Paid'?0:(initial?.amount??0),remaining:h.remaining,...(a?{returnCredits:a.credited,refunds:a.refunded}:{}),fulfillment:m.fulfillment,...(m.fulfillment==='delivery'?{deliveryDate:m.dueDate}:{}),payments:sorted.map(r=>pick(r,['date','amount','paymentType'])),items:lines};
  }
  async function custom(h,today){
   const rs=(await list('publicCustomSales',h.id,'receipts')).sort((a,b)=>a.sequence-b.sequence);
-  assert(rs.length===h.paymentCount&&rs.every((r,i)=>r.sequence===i+1)&&rs.reduce((n,r)=>n+r.amount,0)===h.paid&&h.total-h.paid===h.remaining,'Custom payments syncing; retry');
+  assert(rs.length===h.paymentCount&&rs.every((r,i)=>r.sequence===i+1)&&rs.reduce((n,r)=>n+r.amount,0)===h.paid&&h.total-h.paid-(h.returnCredits||0)+(h.refunds||0)===h.remaining,'Custom payments syncing; retry');
   const visible=rs.filter(r=>r.date<=today),paid=visible.reduce((n,r)=>n+r.amount,0),advance=visible.filter(r=>r.sequence<=h.advanceCount).reduce((n,r)=>n+r.amount,0);
-  return {id:'custom-sale-'+h.id,custName:h.custName,custPhone:h.custPhone,custAddress:h.custAddress,itemName:h.itemName,qty:h.qty,total:h.total,paymentType:visible[0]?.paymentType??'Unassigned',deliveryType:'Custom Order',date:h.date,deposit:advance,remaining:h.total-paid,fulfillment:h.fulfillment,...(h.fulfillment==='delivery'?{deliveryDate:h.dueDate}:{}),payments:visible.map(r=>pick(r,['date','amount','paymentType'])),items:[{itemName:h.itemName,qty:h.qty,unitPrice:h.unitPrice}]};
+  return {id:'custom-sale-'+h.id,custName:h.custName,custPhone:h.custPhone,custAddress:h.custAddress,itemName:h.itemName,qty:h.qty,total:h.total,paymentType:visible[0]?.paymentType??'Unassigned',deliveryType:'Custom Order',date:h.date,deposit:advance,remaining:h.total-paid-(h.returnCredits||0)+(h.refunds||0),...(h.returnQty?{returnQty:h.returnQty,returnCredits:h.returnCredits,refunds:h.refunds}:{}),fulfillment:h.fulfillment,...(h.fulfillment==='delivery'?{deliveryDate:h.dueDate}:{}),payments:visible.map(r=>pick(r,['date','amount','paymentType'])),items:[{itemName:h.itemName,qty:h.qty,unitPrice:h.unitPrice}]};
  }
- function delivery(s,id,due,completed){return {id,saleId:s.id,custName:s.custName,phone:s.custPhone,where:s.custAddress,pickupDate:due,day:'',note:s.itemName,isArrived:!!completed,isCompleted:!!completed,deposit:s.total-s.remaining,fullPrice:s.total,remaining:s.remaining,fulfillment:'delivery',deliveryType:s.deliveryType,paymentType:s.paymentType,...(completed?{completedAt:completed}:{})}}
+ function delivery(s,id,due,completed){return {id,saleId:s.id,custName:s.custName,phone:s.custPhone,where:s.custAddress,pickupDate:due,day:'',note:s.itemName,isArrived:!!completed,isCompleted:!!completed,deposit:s.total-s.remaining-(s.returnCredits||0)+(s.refunds||0),fullPrice:s.total,remaining:s.remaining,...(s.returnCredits?{returnCredits:s.returnCredits,refunds:s.refunds}:{}),fulfillment:'delivery',deliveryType:s.deliveryType,paymentType:s.paymentType,...(completed?{completedAt:completed}:{})}}
  async function load({from,to,today,afterSku=null,pageSize=100}){
   const [page,headers,customHeaders,dels,customDue,expenses,purchases,workers,suppliers,standalone]=await Promise.all([
    stockPage(afterSku,pageSize),dateList(['publicSales'],'date',from,to),dateList(['publicCustomSales'],'date',from,to),dateList(['publicDeliveries'],'dueDate',from,to),dateList(['publicCustomSales'],'dueDate',from,to),dateList(['publicOutflows','expenses','rows'],'date',from,to),dateList(['publicOutflows','purchases','rows'],'date',from,to),list('publicWorkers'),list('publicSuppliers'),dateList(['publicStandaloneDeliveries'],'pickupDate',from,to)]);
@@ -1872,7 +2352,165 @@ function makeStaffReader({db,api}){
 module.exports={makeStaffReader};
 
 },
-"m25":function(module,exports,require){
+"m29":function(module,exports,require){
+'use strict';
+// Verified fulfilled ordinary-sale return transaction.
+// Not exposed in UI; not yet connected to reports, closing, or backup.
+const {publicStock}=require('../../public-stock.cjs');
+const snapshot=s=>Object.fromEntries(['sku','skuKey','name','category','salePrice','unitCogs','onHand','photoId','status','revision','soldEver'].map(k=>[k,s[k]]));
+const methods=['Cash','K Pay','UAB Pay','Banking'];
+const money=(n,min=0)=>{if(!Number.isSafeInteger(n)||n<min||n>1e12)throw Error('Invalid amount');return n;};
+const id=v=>{if(typeof v!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(v))throw Error('Invalid ID');return v};
+const date=d=>{if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d)throw Error('Invalid date');return d};
+const required=(s,label)=>{if(!s.exists())throw Error('Missing '+label);return s.data()};
+const same=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]);
+function createPilot({db,api,actorUid,role}){
+ if(db.app.options.projectId!=='sanmawfurniture-72d7f')throw Error('Incorrect POS project');
+ if(!['admin','gm'].includes(role))throw Error('Manager required');
+ const {doc,runTransaction,serverTimestamp}=api;
+ const ref=(...p)=>doc(db,...p);
+ async function record({returnId,saleId,groupId,stockId,qty,condition,refundMethods,reason,day}){
+  [returnId,saleId,groupId,stockId].forEach(id);if(!/^g[0-5]$/.test(groupId))throw Error('Invalid group');
+  money(qty,1);date(day);
+  const today=new Date(Date.now()+390*60000).toISOString().slice(0,10);
+  if(day>today)throw Error('Future actual refund date');
+  if(!['damaged','sellable'].includes(condition))throw Error('Inspect return disposition');
+  if(typeof reason!=='string'||!reason.trim()||reason.length>250)throw Error('Reason required');reason=reason.trim();
+  if(!refundMethods||Object.keys(refundMethods).some(m=>!methods.includes(m)))throw Error('Invalid refund method');
+  const payment=Object.fromEntries(methods.map(m=>[m,money(refundMethods[m]??0)]));
+  return runTransaction(db,async tx=>{
+   const er=ref('basketReturns',returnId),old=await tx.get(er);
+   if(old.exists()){const e=old.data();if(e.saleId!==saleId||e.groupId!==groupId||e.stockId!==stockId||e.qty!==qty||e.condition!==condition||!same(e.methods,payment)||e.reason!==reason||e.date!==day)throw Error('Return retry mismatch');return {already:true,event:e}}
+   const dr=ref('basketDrafts',saleId),gr=ref('basketDrafts',saleId,'groups',groupId),vr=ref('basketDeliveries',saleId),ar=ref('basketReturnSales',saleId),lr=ref('basketReturnSales',saleId,'lines',groupId+'_'+stockId),sr=ref('basketInventory',stockId),audit=ref('stockChanges',returnId);
+   const ds=await tx.get(dr),d=required(ds,'sale');
+   const actual=d.saleMeta.fulfillment==='delivery'?vr:ref('pickupHandovers',saleId);
+   const [gs,vs,as,ls,ss,aus]=await Promise.all([gr,actual,ar,lr,...(condition==='sellable'?[sr,audit]:[])].map(r=>tx.get(r)));
+   const g=required(gs,'group'),v=required(vs,'actual handover');
+   const a=as.exists()?as.data():{credited:0,refunded:0,cogsReversed:0,count:0,lastDate:''},returned=ls.exists()?ls.data().qty:0,l=g.items[stockId];
+   if(d.state!=='posted'||d.remaining!==0||d.received!==d.total||(d.saleMeta.fulfillment==='delivery'?(v.status!=='completed'||v.saleId!==saleId||day<v.completedDate):(d.saleMeta.fulfillment!=='pickup'||day<v.date))||day<d.date||day<d.lastPaymentDate||day<a.lastDate||g.state!=='settled'||!l||l.manual)throw Error('Fully paid, fulfilled stock sale required');
+   if(returned+qty>l.qty)throw Error('Return exceeds sold quantity');
+   const credit=money(qty*l.unitPrice,1),refund=money(Object.values(payment).reduce((a,b)=>a+b,0)),cogsReversed=condition==='sellable'?money(qty*l.unitCogs):0;
+   if(refund!==credit||a.credited+credit>d.total||a.cogsReversed+cogsReversed>d.cogs)throw Error('Refund or historical amount mismatch');
+   let stockRevision=0;
+   if(condition==='sellable'){
+    const s=required(ss,'stock');
+    if(aus.exists()||s.status!=='active'||s.reserved!==0||s.unitCogs!==l.unitCogs)throw Error('Stock cost or reservation changed; separate reconciliation required');
+    const next={...s,onHand:money(s.onHand+qty),revision:s.revision+1,readVersion:s.readVersion+1,lastChangeId:returnId};
+    stockRevision=next.revision;
+    tx.set(sr,next);tx.set(ref('publicStock',stockId),publicStock(next));
+    tx.set(audit,{stockId,op:'return',before:snapshot(s),after:snapshot(next),reason,actorUid,createdAt:serverTimestamp()});
+   }
+   const event={saleId,groupId,stockId,qty,unitPrice:l.unitPrice,unitCogs:l.unitCogs,credit,refund,cogsReversed,condition,methods:payment,reason,date:day,stockRevision,actorUid,createdAt:serverTimestamp()};
+   const next={credited:a.credited+credit,refunded:a.refunded+refund,cogsReversed:a.cogsReversed+cogsReversed,count:a.count+1,lastDate:day,lastReturnId:returnId};
+   tx.set(er,event);tx.set(ar,next);tx.set(ref('publicBasketReturns',saleId),{credited:next.credited,refunded:next.refunded,count:next.count,lastDate:next.lastDate});tx.set(lr,{qty:returned+qty,lastReturnId:returnId});
+   return {already:false,event};
+  });
+ }
+ async function confirmPickup({saleId,actualDate,confirmed}){
+  id(saleId);date(actualDate);if(confirmed!==true||actualDate>new Date(Date.now()+390*60000).toISOString().slice(0,10))throw Error('Confirm actual non-future customer pickup explicitly');
+  return runTransaction(db,async tx=>{
+   const dr=ref('basketDrafts',saleId),wr=ref('pickupHandovers',saleId),[ds,ws]=await Promise.all([tx.get(dr),tx.get(wr)]),d=required(ds,'sale');
+   if(d.state!=='posted'||d.saleMeta.fulfillment!=='pickup'||d.remaining!==0||d.received!==d.total||actualDate<d.date||actualDate<d.lastPaymentDate)throw Error('Fully paid pickup required');
+   if(ws.exists()){if(ws.data().date!==actualDate)throw Error('Actual pickup already confirmed on another date');return {already:true};}
+   tx.set(wr,{date:actualDate,actorUid,createdAt:serverTimestamp()});return {already:false};
+  });
+ }
+ return {record,confirmPickup};
+}
+module.exports={createPilot};
+
+},
+"m30":function(module,exports,require){
+'use strict';
+const {publicWithReturn}=require('./custom-return-order-client.cjs');
+const methods=['Cash','K Pay','UAB Pay','Banking'];
+const money=(n,min=0)=>{if(!Number.isSafeInteger(n)||n<min||n>1e12)throw Error('Invalid amount');return n;};
+const id=v=>{if(typeof v!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(v))throw Error('Invalid ID');return v};
+const date=d=>{if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d)throw Error('Invalid date');return d};
+const same=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]);
+function makeCustomReturnPilot({db,api,actorUid,role}){
+ if(db.app.options.projectId!=='sanmawfurniture-72d7f')throw Error('Incorrect POS project');
+ if(!['admin','gm'].includes(role))throw Error('Manager required');
+ const {doc,runTransaction,serverTimestamp}=api;
+ async function record({returnId,orderId,qty,refundMethods,reason,day}){
+  [returnId,orderId].forEach(id);money(qty,1);date(day);if(day>new Date(Date.now()+390*60000).toISOString().slice(0,10))throw Error('Future actual return');
+  if(typeof reason!=='string'||!reason.trim()||reason.length>250)throw Error('Reason required');reason=reason.trim();
+  if(!refundMethods||Object.keys(refundMethods).some(m=>!methods.includes(m)))throw Error('Invalid refund method');
+  const payment=Object.fromEntries(methods.map(m=>[m,money(refundMethods[m]??0)]));
+  return runTransaction(db,async tx=>{
+   const er=doc(db,'customReturns',returnId),ar=doc(db,'customReturnSales',orderId),or=doc(db,'customOrderRecords',orderId);
+   const [es,as,os]=await Promise.all([tx.get(er),tx.get(ar),tx.get(or)]);
+   if(es.exists()){const e=es.data();if(e.orderId!==orderId||e.qty!==qty||!same(e.methods,payment)||e.reason!==reason||e.date!==day)throw Error('Return retry mismatch');return {already:true,event:e}}
+   if(!os.exists())throw Error('Missing order');const o=os.data(),a=as.exists()?as.data():{qty:0,credited:0,refunded:0,count:0,lastDate:''};
+   if(o.stage!=='posted'||day<o.postedDate||day<o.lastPaymentDate||day<a.lastDate||a.qty+qty>o.qty)throw Error('Posted, actually handed-over order and available return quantity required');
+   const remaining=o.total-o.paid-a.credited+a.refunded,credit=money(o.unitPrice*qty,1),refund=money(Object.values(payment).reduce((n,v)=>n+v,0));
+   if(remaining<0||refund!==Math.max(0,credit-remaining)||a.credited+credit>o.total||a.refunded+refund>o.paid)throw Error('Refund must equal credit above remaining receivable');
+   const event={orderId,qty,unitPrice:o.unitPrice,unitCogs:o.unitCost,credit,refund,cogsReversed:0,condition:'inspectionHold',methods:payment,reason,date:day,paymentCount:o.paymentCount,paidBefore:o.paid,returnSequence:a.count+1,remainingBefore:remaining,actorUid,createdAt:serverTimestamp()};
+   const next={qty:a.qty+qty,credited:a.credited+credit,refunded:a.refunded+refund,count:a.count+1,lastDate:day,lastReturnId:returnId};
+   tx.set(er,event);tx.set(ar,next);tx.set(doc(db,'publicCustomSales',orderId),publicWithReturn(o,next));return {already:false,event,remaining:remaining-credit+refund};
+  });
+ }
+ return {record};
+}
+module.exports={makeCustomReturnPilot};
+
+},
+"m31":function(module,exports,require){
+'use strict';
+const {createPilot}=require('./return-pilot.cjs'),{makeCustomReturnPilot}=require('./custom-return-pilot.cjs');
+const {project}=require('../../grouped-report-adapter.cjs'),{projectCustom}=require('./custom-return-order-client.cjs');
+const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
+function makeReturnService(ctx){
+ const {db,api,role}=ctx;
+ if(db.app.options.projectId!=='sanmawfurniture-72d7f'||!['admin','gm'].includes(role))throw Error('Manager session required');
+ const {doc,collection,getDocFromServer,getDocsFromServer,query,where}=api;
+ const get=async(...p)=>{const r=await getDocFromServer(doc(db,...p));return r.exists()?r.data():null;};
+ const list=async(p,...q)=>{const s=await getDocsFromServer(q.length?query(collection(db,...p),...q):collection(db,...p));return s.docs.map(d=>({id:d.id,...d.data()}))};
+ const need=(v,m)=>{if(!v)throw Error(m)};
+ const basket=createPilot(ctx),custom=makeCustomReturnPilot(ctx);
+ async function preview(kind,id,today){
+  need(key(id)&&/^\d{4}-\d{2}-\d{2}$/.test(today),'Valid original sale/order ID and business date required');
+  if(kind==='custom'){
+   const [h,actions,receipts,a]=await Promise.all([get('customOrderRecords',id),list(['customOrderActions'],where('orderId','==',id)),list(['customOrderReceipts'],where('orderId','==',id)),get('customReturnSales',id)]);
+   need(h?.stage==='posted'&&h.postedDate<=today&&(!h.lastPaymentDate||h.lastPaymentDate<=today),'Actually handed-over custom order required');
+   projectCustom({header:{...h,id},actions,receipts});
+   const outstanding=h.total-h.paid-(a?.credited||0)+(a?.refunded||0),available=h.qty-(a?.qty||0);
+   need(outstanding>=0&&available>=0,'Invalid return balance');
+   return {kind,id,itemName:h.itemName,actualDate:h.postedDate,minDate:[h.postedDate,h.lastPaymentDate,a?.lastDate].filter(Boolean).sort().at(-1),outstanding,lines:[{key:'custom',itemName:h.itemName,available,unitPrice:h.unitPrice,unitCogs:h.unitCost,restockAllowed:false}],creditToDate:a?.credited||0,refundToDate:a?.refunded||0,requiresPickup:false};
+  }
+  need(kind==='basket','Unknown sale type');
+  const [h,groups,receipts,a,counters]=await Promise.all([get('basketDrafts',id),list(['basketDrafts',id,'groups']),list(['basketReceipts'],where('draftId','==',id)),get('basketReturnSales',id),list(['basketReturnSales',id,'lines'])]);
+  need(h?.state==='posted'&&h.received===h.total&&h.remaining===0&&h.date<=today&&h.lastPaymentDate<=today,'Fully paid actual stock sale required');
+  const delivery=h.saleMeta.fulfillment==='delivery'?await get('basketDeliveries',id):null,pickup=h.saleMeta.fulfillment==='pickup'?await get('pickupHandovers',id):null;
+  project({id,header:h,groups:Object.fromEntries(groups.map(g=>[g.id,g])),receipts,deliveryRecord:delivery});
+  need(h.saleMeta.fulfillment==='pickup'||delivery?.status==='completed'&&delivery.completedDate<=today,'Actual delivery completion required');
+  const lines=[];
+  for(const g of groups.filter(g=>g.state==='settled'))for(const stockId of g.itemIds){
+   const l=g.items[stockId];if(l.manual)continue;
+   const counter=counters.find(c=>c.id===g.id+'_'+stockId),s=await get('basketInventory',stockId),available=l.qty-(counter?.qty||0);
+   need(available>=0,'Return quantity mismatch');
+   lines.push({key:g.id+'_'+stockId,groupId:g.id,stockId,itemName:l.itemName,available,unitPrice:l.unitPrice,unitCogs:l.unitCogs,restockAllowed:s?.status==='active'&&s.reserved===0&&s.unitCogs===l.unitCogs});
+  }
+  const actualDate=delivery?delivery.completedDate:pickup?.date||'',minDate=[h.date,h.lastPaymentDate,actualDate,a?.lastDate].filter(Boolean).sort().at(-1);
+  return {kind,id,itemName:lines.map(l=>l.itemName).join(', '),actualDate,minDate,outstanding:0,requiresPickup:h.saleMeta.fulfillment==='pickup'&&!pickup,lines,creditToDate:a?.credited||0,refundToDate:a?.refunded||0};
+ }
+ async function save(input){return input.kind==='custom'?custom.record(input):input.kind==='basket'?basket.record(input):Promise.reject(Error('Unknown return type'))}
+ async function status(input){
+  need(key(input?.returnId)&&['custom','basket'].includes(input.kind),'Valid return reference required');
+  const e=await get(input.kind==='custom'?'customReturns':'basketReturns',input.returnId);
+  if(!e)return {found:false};
+  const methods=['Cash','K Pay','UAB Pay','Banking'];
+  const exact=e.qty===input.qty&&e.reason===input.reason&&e.date===input.day&&methods.every(m=>e.methods[m]===(input.refundMethods[m]||0))
+    &&(input.kind==='custom'?e.orderId===input.orderId:e.saleId===input.saleId&&e.groupId===input.groupId&&e.stockId===input.stockId&&e.condition===input.condition);
+  need(exact,'Return ID exists with a different payload; manager review required');
+  return {found:true,event:e};
+ }
+ return {preview,save,status,confirmPickup:basket.confirmPickup};
+}
+module.exports={makeReturnService};
+
+},
+"m32":function(module,exports,require){
 'use strict';
 // Staged request/approval journal. Staff can submit only. A manager claims a
 // request, uses stable operation IDs, and the rules verify committed evidence
@@ -1966,30 +2604,31 @@ function requestService({db,api,actorUid,role}){
 module.exports={requestService,supported};
 
 },
-"m26":function(module,exports,require){
+"m33":function(module,exports,require){
 'use strict';
 // Browser bridge for staged app only. Uses the Firebase v8/v9 compat interface
 // already used by index.html and operations.html, not a second auth session.
-const P=require('../custom-order-v3435/files/pos-core.js');
-const V=require('../custom-order-v3435/files/ledger-validation.js');
+const P=require('../../../custom-order-v3435/files/pos-core.js');
+const V=require('../../../custom-order-v3435/files/ledger-validation.js');
 if(typeof window!=='undefined'&&!window.SanMawLedgerValidation)window.SanMawLedgerValidation=V;
-const {makeSettingsService}=require('./settings-client.cjs');
-const {makeBackup:makeBrowserBackup,validateBackup}=require('./browser-record-backup.cjs');
-const {makeManagerRangeReader}=require('./manager-range-reader.cjs');
-const {makeInventorySession}=require('./inventory-session.cjs');
-const {makeCatalogReader}=require('./catalog-reader.cjs');
-const {makeScopedReportReader}=require('./scoped-report-reader.cjs');
-const {makeReader,projectRecords}=require('./record-reader.cjs');
-const {createGroupedService}=require('./grouped-client.cjs');
-const {makeCatalogService}=require('./catalog-client.cjs');
-const {makeOutflowCorrections}=require('./outflow-corrections.cjs');
-const {makeCustomService}=require('./custom-record-client.cjs');
-const {makeOperationsRecords}=require('./operations-records.cjs');
-const {prepareMutation,applyMutation}=require('./browser-mutation-adapter.cjs');
-const {makeSaleMetadata}=require('./sale-metadata.cjs');
-const {makeStandaloneDelivery}=require('./standalone-delivery.cjs');
-const {makeStaffReader}=require('./staff-reader.cjs');
-const {requestService}=require('./staff-approvals.cjs');
+const {makeSettingsService}=require('../../settings-client.cjs');
+const {makeBackup:makeBrowserBackup,validateBackup}=require('./return-browser-record-backup.cjs');
+const {makeManagerRangeReader}=require('./return-manager-range-reader.cjs');
+const {makeInventorySession}=require('../../inventory-session.cjs');
+const {makeCatalogReader}=require('../../catalog-reader.cjs');
+const {makeReturnReport}=require('./return-report-pilot.cjs');
+const {makeReader,projectRecords}=require('../../record-reader.cjs');
+const {createGroupedService}=require('../../grouped-client.cjs');
+const {makeCatalogService}=require('../../catalog-client.cjs');
+const {makeOutflowCorrections}=require('../../outflow-corrections.cjs');
+const {makeCustomService}=require('./custom-return-order-client.cjs');
+const {makeOperationsRecords}=require('../../operations-records.cjs');
+const {prepareMutation,applyMutation}=require('../../browser-mutation-adapter.cjs');
+const {makeSaleMetadata}=require('../../sale-metadata.cjs');
+const {makeStandaloneDelivery}=require('../../standalone-delivery.cjs');
+const {makeStaffReader}=require('./staff-return-reader.cjs');
+const {makeReturnService}=require('./return-preview.cjs');
+const {requestService}=require('../../staff-approvals.cjs');
 function compatAPI(firebase){
  const snap=s=>({id:s.id,exists:()=>s.exists,data:()=>s.data()});
  return {doc:(db,...path)=>db.doc(path.join('/')),collection:(db,...path)=>db.collection(path.join('/')),
@@ -2000,6 +2639,7 @@ function compatAPI(firebase){
   limit:n=>r=>r.limit(n),startAfter:(...v)=>r=>r.startAfter(...v),
   subscribeCollection:(ref,cb,fail)=>{let initial=true;return ref.onSnapshot({includeMetadataChanges:true},s=>{const pending=s.metadata.hasPendingWrites,fromCache=s.metadata.fromCache;cb({rows:s.docs.map(d=>({id:d.id,...d.data()})),pending,fromCache,initial});if(!pending&&!fromCache)initial=false;},fail)},
   getDoc:async ref=>snap(await ref.get({source:'server'})),
+  getDocFromServer:async ref=>snap(await ref.get({source:'server'})),
   getDocsFromServer:async ref=>({docs:(await ref.get({source:'server'})).docs.map(snap)}),
   runTransaction:(db,f)=>db.runTransaction(t=>f({get:async r=>snap(await t.get(r)),set:(r,v)=>t.set(r,v),update:(r,v)=>t.update(r,v)}))};
 }
@@ -2009,9 +2649,22 @@ function makeBrowserFacade({firebase,store,user,role}){
  if(!user?.uid||!['admin','gm'].includes(role))throw Error('Manager session required');
  const api=compatAPI(firebase),ctx={db:store,api,actorUid:user.uid,role};
  const inventorySession=makeInventorySession(ctx),reader=makeReader({...ctx,inventorySession}),sales=createGroupedService(ctx),catalog=makeCatalogService(ctx),custom=makeCustomService(ctx),operations=makeOperationsRecords(ctx);
- const managerRange=makeManagerRangeReader({...ctx,inventorySession});
- let current=null;
- async function load(range,today){if(role==='gm'){current=await managerRange.load(range,today)}else{const raw=await reader.readVerified();current=projectRecords(raw,range,today)}return structuredClone(current)}
+ const managerRange=makeManagerRangeReader({...ctx,inventorySession}),returnService=makeReturnService(ctx),reportReader=()=>makeReturnReport(ctx);
+ let current=null,loadGeneration=0;
+ async function load(range,today){
+   const token=++loadGeneration;
+   const map=async name=>Object.fromEntries((await api.getDocsFromServer(api.collection(store,name))).docs.map(d=>{const a=d.data();return [d.id,{credited:a.credited,refunded:a.refunded,qty:a.qty||0,lastDate:a.lastDate}]}).sort((a,b)=>a[0].localeCompare(b[0])));
+   const summaries=async()=>{const [basket,customRows]=await Promise.all([map('basketReturnSales'),map('customReturnSales')]);return {basket,custom:customRows};};
+   const before=await summaries();let next;
+   if(role==='gm'){next=await managerRange.load(range,today)}
+   else{const raw=await reader.readVerified();next=projectRecords(raw,range,today);const f=await reportReader().load(range,today);next.financial=f.financial;next.returns=f.returns;next.customReturnHistory=f.customReturnHistory;}
+   const after=await summaries();if(JSON.stringify(before)!==JSON.stringify(after))throw Error('Return balances changed during refresh; retry');
+   next.returnSummary=after;if(token===loadGeneration)current=next;return structuredClone(next)
+ }
+ function summary(kind,id){return structuredClone(current?.returnSummary?.[kind]?.[id]||{credited:0,refunded:0,qty:0,lastDate:''});}
+ function latestFinancial(){if(!current)throw Error('Load verified records first');return structuredClone(current.financial);}
+ function asOfCustom(id,to){const rows=(current?.customReturnHistory||[]).filter(e=>e.orderId===id&&e.date<=to);return {credited:rows.reduce((n,e)=>n+e.credit,0),refunded:rows.reduce((n,e)=>n+e.refund,0)}}
+ const returns={preview:returnService.preview,confirmPickup:returnService.confirmPickup,status:returnService.status,save:async input=>{const result=await returnService.save(input);if(input.kind==='basket'&&input.condition==='sellable')await inventorySession.refreshIds([input.stockId]);return result;},summary,asOfCustom};
  function prepareSale(input,operationId,receiptId){
   if(!current)throw Error('Load verified records first');if(!/^[A-Za-z0-9_-]{1,80}$/.test(operationId)||!/^[A-Za-z0-9_-]{1,80}$/.test(receiptId))throw Error('Stable operation identifiers required');
   const data=current.ledger,validated=P.addRecord(data,role,'sale',input,P.nextRecordId(data)).sales.at(-1);
@@ -2028,7 +2681,7 @@ function makeBrowserFacade({firebase,store,user,role}){
   try{await sales.recover(intent.id);await inventorySession.refreshIds(intent.lines.filter(l=>!l.manual).map(l=>l.stockId));return {posted:true,recoveryPending:false,already:confirmation.already}}
   catch(e){return {posted:true,recoveryPending:true,already:confirmation.already,message:String(e.message||e)}}
  }
- const settings=makeSettingsService(ctx),approval=requestService(ctx),facade={load,settings,backup:async({businessDate,previous,onProgress})=>{const service=makeSettingsService({...ctx,role:'gm'}),financialSettings=await service.load();const result=await makeBrowserBackup({...ctx,businessDate,previous,onProgress,financialSettings});if(JSON.stringify(Object.entries(financialSettings).sort())!==JSON.stringify(Object.entries(await service.load()).sort()))throw Error('Financial settings changed during backup; retry');return result},validateBackup,close:()=>{inventorySession.close();current=null},inventory:makeCatalogReader(ctx),report:makeScopedReportReader(ctx).load,getLedger:()=>{if(!current)throw Error('Load verified records first');return structuredClone(current.ledger);},prepareSale,submitPreparedSale,sales,catalog,custom,operations,approvals:{...approval,apply:async id=>{const result=await approval.apply(id),q=await approval.read(id),op='req-'+id;let ids=[];if(q.action==='stock')ids=[op];else if(['stock_edit','stock_delete'].includes(q.action))ids=[q.targetId];else if(q.action==='sale'){const draft=await api.getDoc(api.doc(store,'basketDrafts',op));if(!draft.exists())throw Error('Approved sale missing');ids=Object.values(draft.data().intent).flat().filter(l=>!l.manual).map(l=>l.stockId)}await inventorySession.refreshIds(ids);return result}},standalone:makeStandaloneDelivery(ctx),metadata:role==='admin'?makeSaleMetadata(ctx):null,corrections:role==='admin'?makeOutflowCorrections(ctx):null,prepareMutation,applyMutation:async intent=>{const v=await applyMutation(facade,intent);if(intent.kind==='stocks')await inventorySession.refreshIds([intent.id]);return v}};return facade;
+ const settings=makeSettingsService(ctx),approval=requestService(ctx),facade={load,settings,backup:async({businessDate,previous,onProgress})=>{const service=makeSettingsService({...ctx,role:'gm'}),financialSettings=await service.load();const result=await makeBrowserBackup({...ctx,businessDate,previous,onProgress,financialSettings});if(JSON.stringify(Object.entries(financialSettings).sort())!==JSON.stringify(Object.entries(await service.load()).sort()))throw Error('Financial settings changed during backup; retry');return result},validateBackup,close:()=>{inventorySession.close();current=null;++loadGeneration},inventory:makeCatalogReader(ctx),report:(range,today)=>reportReader().load(range,today),returns,latestFinancial,getLedger:()=>{if(!current)throw Error('Load verified records first');return structuredClone(current.ledger);},prepareSale,submitPreparedSale,sales,catalog,custom,operations,approvals:{...approval,apply:async id=>{const result=await approval.apply(id),q=await approval.read(id),op='req-'+id;let ids=[];if(q.action==='stock')ids=[op];else if(['stock_edit','stock_delete'].includes(q.action))ids=[q.targetId];else if(q.action==='sale'){const draft=await api.getDoc(api.doc(store,'basketDrafts',op));if(!draft.exists())throw Error('Approved sale missing');ids=Object.values(draft.data().intent).flat().filter(l=>!l.manual).map(l=>l.stockId)}await inventorySession.refreshIds(ids);return result}},standalone:makeStandaloneDelivery(ctx),metadata:role==='admin'?makeSaleMetadata(ctx):null,corrections:role==='admin'?makeOutflowCorrections(ctx):null,prepareMutation,applyMutation:async intent=>{const v=await applyMutation(facade,intent);if(intent.kind==='stocks')await inventorySession.refreshIds([intent.id]);return v}};return facade;
 }
 function makeStaffBrowserFacade({firebase,store,user,role}){
  const project=store.app?.options?.projectId;
@@ -2038,4 +2691,4 @@ function makeStaffBrowserFacade({firebase,store,user,role}){
 }
 module.exports={makeBrowserFacade,makeStaffBrowserFacade,compatAPI};
 
-}};const graph={"m0":{},"m1":{},"m2":{},"m3":{},"m4":{"./record-backup-format.cjs":"m3"},"m5":{"../custom-order-v3435/files/pos-core.js":"m0"},"m6":{},"m7":{},"m8":{"./public-ops.cjs":"m6","../custom-order-v3435/files/custom-orders.js":"m7"},"m9":{},"m10":{"../custom-order-v3435/files/pos-core.js":"m0","./grouped-report-adapter.cjs":"m5","./custom-record-client.cjs":"m8","./standalone-delivery.cjs":"m9"},"m11":{"../custom-order-v3435/files/pos-core.js":"m0","../custom-order-v3435/files/ledger-validation.js":"m1","./scoped-report-reader.cjs":"m10"},"m12":{},"m13":{},"m14":{},"m15":{"./standalone-delivery.cjs":"m9","../custom-order-v3435/files/opening-cash.js":"m14","../custom-order-v3435/files/pos-core.js":"m0","../custom-order-v3435/files/ledger-validation.js":"m1","./grouped-report-adapter.cjs":"m5","./custom-record-client.cjs":"m8"},"m16":{},"m17":{},"m18":{"./public-stock.cjs":"m16","./public-sale.cjs":"m17"},"m19":{"./public-stock.cjs":"m16","./public-ops.cjs":"m6"},"m20":{"./public-ops.cjs":"m6"},"m21":{"./public-ops.cjs":"m6"},"m22":{},"m23":{"./public-sale.cjs":"m17"},"m24":{"./standalone-delivery.cjs":"m9","../custom-order-v3435/files/ledger-validation.js":"m1"},"m25":{"../custom-order-v3435/files/pos-core.js":"m0","./catalog-reader.cjs":"m13","./grouped-client.cjs":"m18","./catalog-client.cjs":"m19","./operations-records.cjs":"m21","./standalone-delivery.cjs":"m9"},"m26":{"../custom-order-v3435/files/pos-core.js":"m0","../custom-order-v3435/files/ledger-validation.js":"m1","./settings-client.cjs":"m2","./browser-record-backup.cjs":"m4","./manager-range-reader.cjs":"m11","./inventory-session.cjs":"m12","./catalog-reader.cjs":"m13","./scoped-report-reader.cjs":"m10","./record-reader.cjs":"m15","./grouped-client.cjs":"m18","./catalog-client.cjs":"m19","./outflow-corrections.cjs":"m20","./custom-record-client.cjs":"m8","./operations-records.cjs":"m21","./browser-mutation-adapter.cjs":"m22","./sale-metadata.cjs":"m23","./standalone-delivery.cjs":"m9","./staff-reader.cjs":"m24","./staff-approvals.cjs":"m25"}};const cache={};function load(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](m,m.exports,p=>load(graph[id][p]));return m.exports;}window.SanMawRecordFacade=load("m26");})();
+}};const graph={"m0":{},"m1":{},"m2":{},"m3":{},"m4":{"./return-backup-format.cjs":"m3"},"m5":{"./return-backup-format.cjs":"m3","./validate-return-rows.cjs":"m4"},"m6":{"../custom-order-v3435/files/pos-core.js":"m0"},"m7":{},"m8":{},"m9":{"../../public-ops.cjs":"m7","../../../custom-order-v3435/files/custom-orders.js":"m8"},"m10":{},"m11":{"../../../custom-order-v3435/files/pos-core.js":"m0","../../grouped-report-adapter.cjs":"m6","./custom-return-order-client.cjs":"m9","../../standalone-delivery.cjs":"m10"},"m12":{"./scoped-return-base.cjs":"m11","../../grouped-report-adapter.cjs":"m6","./custom-return-order-client.cjs":"m9"},"m13":{"../../../custom-order-v3435/files/pos-core.js":"m0","../../../custom-order-v3435/files/ledger-validation.js":"m1","./return-report-pilot.cjs":"m12"},"m14":{},"m15":{},"m16":{},"m17":{"./public-ops.cjs":"m7","../custom-order-v3435/files/custom-orders.js":"m8"},"m18":{"./standalone-delivery.cjs":"m10","../custom-order-v3435/files/opening-cash.js":"m16","../custom-order-v3435/files/pos-core.js":"m0","../custom-order-v3435/files/ledger-validation.js":"m1","./grouped-report-adapter.cjs":"m6","./custom-record-client.cjs":"m17"},"m19":{},"m20":{},"m21":{"./public-stock.cjs":"m19","./public-sale.cjs":"m20"},"m22":{"./public-stock.cjs":"m19","./public-ops.cjs":"m7"},"m23":{"./public-ops.cjs":"m7"},"m24":{"./public-ops.cjs":"m7"},"m25":{},"m26":{"./public-sale.cjs":"m20"},"m27":{},"m28":{"../../standalone-delivery.cjs":"m10","./staff-return-validation.cjs":"m27"},"m29":{"../../public-stock.cjs":"m19"},"m30":{"./custom-return-order-client.cjs":"m9"},"m31":{"./return-pilot.cjs":"m29","./custom-return-pilot.cjs":"m30","../../grouped-report-adapter.cjs":"m6","./custom-return-order-client.cjs":"m9"},"m32":{"../custom-order-v3435/files/pos-core.js":"m0","./catalog-reader.cjs":"m15","./grouped-client.cjs":"m21","./catalog-client.cjs":"m22","./operations-records.cjs":"m24","./standalone-delivery.cjs":"m10"},"m33":{"../../../custom-order-v3435/files/pos-core.js":"m0","../../../custom-order-v3435/files/ledger-validation.js":"m1","../../settings-client.cjs":"m2","./return-browser-record-backup.cjs":"m5","./return-manager-range-reader.cjs":"m13","../../inventory-session.cjs":"m14","../../catalog-reader.cjs":"m15","./return-report-pilot.cjs":"m12","../../record-reader.cjs":"m18","../../grouped-client.cjs":"m21","../../catalog-client.cjs":"m22","../../outflow-corrections.cjs":"m23","./custom-return-order-client.cjs":"m9","../../operations-records.cjs":"m24","../../browser-mutation-adapter.cjs":"m25","../../sale-metadata.cjs":"m26","../../standalone-delivery.cjs":"m10","./staff-return-reader.cjs":"m28","./return-preview.cjs":"m31","../../staff-approvals.cjs":"m32"}};const cache={};function load(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](m,m.exports,p=>load(graph[id][p]));return m.exports;}window.SanMawRecordFacade=load("m33");})();

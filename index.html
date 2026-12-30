@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>စန်းမော် ပရိဘောဂ - Stock & Preorder Tracker (v3.6.0)</title>
+    <title>AG Business | San Maw POS</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="San Maw POS">
+    <meta name="apple-mobile-web-app-title" content="AG Business">
     <meta name="theme-color" content="#f7f6f2">
-    <meta name="application-name" content="San Maw POS">
+    <meta name="application-name" content="AG Business">
     <link rel="apple-touch-icon" sizes="180x180" href="/sanmaw-icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/sanmaw-icon-192.png">
     <!-- Tailwind CSS CDN -->
@@ -28,7 +28,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
-<script src="record-facade.js?v=3.6.0"></script>
+<script src="record-facade.js?v=3.7.0"></script>
     <!-- jsPDF Library for 3-inch Thermal Receipt PDF Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- html2canvas for Thermal Receipt PDF rendering -->
@@ -104,17 +104,19 @@
         }
     </style>
 <link rel="stylesheet" href="stock-photos.css">
-<link rel="stylesheet" href="admin-ui.css?v=3.6.0">
-<link rel="stylesheet" href="pos-premium-ui.css?v=3.6.0">
-<link rel="stylesheet" href="custom-orders.css?v=3.6.0"></head>
+<link rel="stylesheet" href="admin-ui.css?v=3.7.0">
+<link rel="stylesheet" href="pos-premium-ui.css?v=3.7.0">
+<link rel="stylesheet" href="custom-orders.css?v=3.7.0"><link rel="stylesheet" href="ag-business-entry.css?v=3.7.0"></head>
 <body class="pos-admin-shell bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-full flex flex-col antialiased pb-20 select-none transition-colors duration-300">
 
+<div class="ag-entry" aria-hidden="true"><div class="ag-entry-inner"><div class="ag-entry-mark"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M7 47 20 17l13 30M12 36h16" stroke="#e6cf9e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M53 23a15 15 0 1 0 1 20V33H42" stroke="#f7f6f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="ag-entry-name">AG Business</p><p class="ag-entry-caption">Business workspace</p><span class="ag-entry-rule"></span></div><span class="ag-entry-footer">Shop 1 · San Maw</span></div>
+<script>(()=>{try{const el=document.querySelector('.ag-entry'),key='ag-business-entry-last',now=Date.now(),last=Number(sessionStorage.getItem(key)||0);const previous=document.referrer?new URL(document.referrer):null,nav=performance.getEntriesByType('navigation')[0]?.type,sameWorkspace=previous?.origin===location.origin&&['/','/index.html','/operations.html'].includes(previous.pathname)&&nav!=='reload';if(sameWorkspace||now-last<3500){el.dataset.skip='true'}else{sessionStorage.setItem(key,String(now))}}catch{}})();</script>
 <!-- Splash Screen -->
 <div id="splashScreen" class="fixed inset-0 bg-amber-900 dark:bg-amber-950 z-50 flex flex-col items-center justify-center text-white transition-opacity duration-300">
     <div class="text-center space-y-4 animate-pulse px-4">
         <i class="fa-solid fa-couch text-5xl text-amber-300"></i>
         <h1 class="text-2xl font-bold tracking-wide">စန်းမော် ပရိဘောဂ</h1>
-        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.6.0)</p>
+        <p class="text-xs text-amber-200">Stock, Sales & Daily Capital Tracker (v3.7.0)</p>
         <div class="w-8 h-8 border-4 border-amber-300 border-t-transparent rounded-full animate-spin mx-auto mt-4"></div>
     </div>
     <div class="absolute bottom-6 text-[11px] text-amber-200/80 font-medium">
@@ -129,7 +131,7 @@
             <svg class="admin-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
         </div>
         <div class="space-y-1">
-            <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">စန်းမော် ပရိဘောဂဆိုင်</h2>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">AG Business</h2><p class="ag-login-label">Shop 1 · စန်းမော် ပရိဘောဂဆိုင်</p>
             <p class="text-xs text-slate-500 dark:text-slate-400">အီးမေးလ်နှင့် စကားဝှက်ဖြင့် ဝင်ရောက်ပါ</p>
         </div>
         
@@ -388,7 +390,7 @@
     </section>
 
     <!-- SALES TAB -->
-    <section id="section-orders" class="space-y-4 hidden"><div id="adminCustomOrders"></div></section><section id="section-sales" class="space-y-4 hidden">
+    <section id="section-orders" class="space-y-4 hidden"><div id="adminCustomOrders"></div></section><section id="section-sales" class="space-y-4 hidden"><section id="adminReturnPanel" class="return-panel" hidden></section>
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
             <div>
                 <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100"><i class="fa-solid fa-cart-shopping mr-2 text-amber-700 dark:text-amber-400"></i>အရောင်းစာရင်း (Sales List)</h2>
@@ -601,7 +603,13 @@
   <p class="opening-cash-status" role="status" data-cash-status>Select one business date. No amount is assumed.</p>
   <small>Confirmed cash + recorded Cash-method net movement. Excludes K Pay / UAB Pay / Banking; not a sale or expense.</small>
   <details data-cash-detail hidden><summary>Confirmed amount &amp; correction history</summary><ul data-cash-history></ul></details>
- </div>
+ </div><section id="adminCashClosingPanel" class="opening-cash-panel" hidden><h3>Daily Cash Closing / ညနေပိတ်ငွေစာရင်း</h3>
+<p data-close-date></p><p data-close-summary></p>
+<label>Actual counted physical cash (Ks)<input type="number" min="0" step="1" inputmode="numeric" data-close-actual></label>
+<label>Variance or correction reason<input type="text" maxlength="250" data-close-reason autocomplete="off"></label>
+<div class="cash-actions"><button type="button" data-close-refresh>Verify day</button><button type="button" data-close-save>Save count</button></div>
+<p role="status" data-close-status></p><details><summary>Closing revision history</summary><ul data-close-history></ul></details>
+<small>Counts are dated audit records only; variance never creates an expense. Refresh before relying on a closing after a ledger change.</small></section>
                 </div>
             </div>
         </div>
@@ -1234,7 +1242,8 @@
             <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center"><i class="fa-solid fa-gear mr-2 text-amber-700"></i> ဆက်တင်များ (Settings)</h3>
             <button onclick="closeModal('settingsModal')" class="text-slate-400 font-bold text-xl">&times;</button>
         </div>
-        <div class="space-y-3 text-xs"><details class="pos-update-history"><summary><strong>App Version &amp; What's New</strong><span class="version-badge">v3.6.0</span></summary>
+        <div class="space-y-3 text-xs"><details class="pos-update-history"><summary><strong>App Version &amp; What's New</strong><span class="version-badge">v3.7.0</span></summary>
+<div class="pos-release"><h4>v3.7.0 · 30 Dec 2026</h4><ul><li>AG Business animated entry · Shop 1 San Maw only.</li><li>Daily Cash Closing: confirmed physical cash, variance and correction history.</li><li>Returns &amp; Refunds: verified sale, credit, refund, stock and reporting.</li></ul></div>
 <div class="pos-release"><h4>v3.6.0 · Database update</h4><ul><li>Independent POS records, audit history and verified backups.</li><li>Stock, receipts, orders and approvals use stable record identifiers.</li></ul></div>
 <div class="pos-release"><h4>v3.5.1 · 27 Dec 2026</h4><ul><li>Stock ဓာတ်ပုံအသစ်များကို အလိုအလျောက် 60 KB အောက် ချုံ့သိမ်းနိုင်ရန် ပြင်ဆင်ခဲ့သည်။</li><li>မူရင်း ဓာတ်ပုံဟောင်းများကို ပြောင်းလဲခြင်းမရှိဘဲ ပုံများကို လိုအပ်မှ ဖတ်ယူသည်။</li></ul></div>
 <div class="pos-release"><h4>v3.5.0 · 27 Dec 2026</h4><ul><li>ရက်စွဲအလိုက် အရောင်းငွေ၊ COD နှင့် ပို့ဆောင်မှု ပြသချက်များ မှန်ကန်အောင် ပြင်ဆင်ထားသည်။</li><li>Data စစ်ဆေးခြင်းနှင့် Staff Approval လုပ်ဆောင်ချက် တိုးတက်ထားသည်။</li><li>ပိုရှင်းလင်းပြီး အသုံးပြုရလွယ်ကူသော POS UI.</li></ul></div>
@@ -1268,10 +1277,10 @@
     <button onclick="hideToast()" class="ml-2 text-white font-bold text-sm px-1">&times;</button>
 </div>
 
-<script src="ledger-validation.js?v=3.6.0"></script><script src="pos-core.js?v=3.6.0"></script><script src="custom-orders.js?v=3.6.0"></script><script src="custom-order-ui.js?v=3.6.0"></script>
-<script src="stock-approvals.js?v=3.6.0"></script>
-<script src="stock-photos.js?v=3.6.0"></script>
-<script src="opening-cash.js?v=3.6.0"></script>
+<script src="ledger-validation.js?v=3.7.0"></script><script src="pos-core.js?v=3.7.0"></script><script src="custom-orders.js?v=3.7.0"></script><script src="custom-order-ui.js?v=3.7.0"></script>
+<script src="stock-approvals.js?v=3.7.0"></script>
+<script src="stock-photos.js?v=3.7.0"></script>
+<script src="opening-cash.js?v=3.7.0"></script><script src="cash-closing.js?v=3.7.0"></script><script src="return-ui.js?v=3.7.0"></script>
 <!-- JavaScript Application Logic -->
 <script>
     const businessDate = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -1500,13 +1509,13 @@
     let lastVerifiedLedger = null;
     let ownerSaveBusy = false;
     let adminSessionExpiry = 0;
-    let ownerOpeningCash=null;
+    let ownerOpeningCash=null,ownerCashClosing=null;
     function clearOwnerSession() {
-        ownerOpeningCash?.reset();
+        ownerOpeningCash?.reset();ownerCashClosing?.reset();
         secureStockApprovalCount=0;secureStaffEntryApprovalCount=0;document.getElementById('secureStaffEntryApprovalList')?.replaceChildren();
         document.getElementById('secureStockApprovalList')?.replaceChildren();
         if(stopFirestoreListener){stopFirestoreListener();stopFirestoreListener=null;}
-        ownerCustomLedger=null;ownerOrders?.reset();lastOwnerSnapshot=null;lastVerifiedLedger=null;ledgerSafety('');adminSessionExpiry=0;currentRole='Staff';isCloudSynced=false;SanMawPhotos.clear();document.body.dataset.posRole='Staff';document.getElementById('adminSidebar')?.classList.add('hidden');document.getElementById('adminBottomNav')?.classList.add('hidden');
+        ownerCustomLedger=null;ownerOrders?.reset();lastOwnerSnapshot=null;lastVerifiedLedger=null;ledgerSafety('');adminSessionExpiry=0;currentRole='Staff';ownerReturnUI?.reset();isCloudSynced=false;SanMawPhotos.clear();document.body.dataset.posRole='Staff';document.getElementById('adminSidebar')?.classList.add('hidden');document.getElementById('adminBottomNav')?.classList.add('hidden');
         db={stocks:[],sales:[],preorders:[],expenses:[],purchases:[],suppliers:[],workers:[],approvals:[],settings:{adminPin:'',staffPin:''}};
         updateSyncIndicator(false);renderAll();
     }
@@ -1540,7 +1549,7 @@
         showToast('Cloud data not confirmed or another save is running. Wait for sync before entering data.','error');
         return false;
     }
-    let stageFacade=null,stageRefreshSequence=0;
+    let stageFacade=null,stageRefreshSequence=0,ownerReturnUI=null,overviewSequence=0;
     const stagedPendingKey='sanmaw-v360-pending-sale',stagedMutationKey='sanmaw-v360-pending-mutation';
     async function refreshStageRecords(){
         const seq=++stageRefreshSequence,uid=auth?.currentUser?.uid;
@@ -1783,7 +1792,7 @@
             return;
         }
 
-        if(tabId!=='report')ownerOpeningCash?.reset();
+        if(tabId!=='report'){ownerOpeningCash?.reset();ownerCashClosing?.reset();}
         activeTab = tabId;
 
         document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
@@ -1886,8 +1895,8 @@
         set('adminProductTotal',(db.stocks||[]).length);
         set('adminUnitTotal',(db.stocks||[]).reduce((a,x)=>a+Number(x.qty||0),0));
         set('adminSalesTotal',(db.sales||[]).filter(x=>x.date===businessDate()).length);
-        const day=businessDate();const f=SanMawCore.financial(db.sales,db.expenses,db.purchases,db.preorders,{from:day,to:day},db.customOrders||[]);
-        SanMawCustomOrderUI.receiptPanel(document.getElementById('adminTodayReceipts'),f,{from:day,to:day,today:day,heading:'Today’s money received / ယနေ့လက်ခံငွေ'});
+        const day=businessDate(),seq=++overviewSequence,uid=auth?.currentUser?.uid;const target=document.getElementById('adminTodayReceipts');
+        if(stageFacade){target.textContent='Checking today’s verified receipts and refunds…';stageFacade.report({from:day,to:day},day).then(result=>{if(seq===overviewSequence&&currentRole==='Admin'&&auth?.currentUser?.uid===uid)SanMawCustomOrderUI.receiptPanel(target,result.financial,{from:day,to:day,today:day,heading:'Today’s money received / ယနေ့လက်ခံငွေ'});}).catch(e=>{if(seq===overviewSequence&&currentRole==='Admin')target.textContent='Today’s report not verified: '+e.message;});}
         set('adminPendingTotal',(db.approvals||[]).length+secureStockApprovalCount+secureStaffEntryApprovalCount);
         set('adminDeliveryTotal',(db.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(ownerCustomLedger||{},null,businessDate()).length);
     }
@@ -1902,7 +1911,7 @@
     let adminTableQueued=false;
     const tableObserver=new MutationObserver(()=>{if(adminTableQueued)return;adminTableQueued=true;requestAnimationFrame(()=>{adminTableQueued=false;labelAdminTableRows();});});
     tableObserver.observe(document.querySelector('main'),{subtree:true,childList:true});
-    function renderOwnerOrders(){const root=document.getElementById('adminCustomOrders'),deli=document.getElementById('adminCustomDelivery');if(currentRole!=='Admin'||!auth?.currentUser){ownerOrders?.reset();deli.replaceChildren();return;}if(!ownerCustomLedger||!lastOwnerSnapshot||!isCloudSynced)return;ownerOrders ||= SanMawCustomOrderUI.createController({root,viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,store:()=>dbFirestore,serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),today:businessDate,recordWrite:async ({action,input,orderId,revision,actionId,viewer})=>{
+    function renderOwnerOrders(){const root=document.getElementById('adminCustomOrders'),deli=document.getElementById('adminCustomDelivery');if(currentRole!=='Admin'||!auth?.currentUser){ownerOrders?.reset();deli.replaceChildren();return;}if(!ownerCustomLedger||!lastOwnerSnapshot||!isCloudSynced)return;ownerOrders ||= SanMawCustomOrderUI.createController({root,viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()?{role:'admin',key:auth.currentUser.uid+':'+adminSessionExpiry}:null,store:()=>dbFirestore,serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),today:businessDate,returnSummary:id=>stageFacade?.returns.summary('custom',id),recordWrite:async ({action,input,orderId,revision,actionId,viewer})=>{
  const key='sanmaw-v360-custom-admin',prior=JSON.parse(localStorage.getItem(key)||'null'),payload={uid:auth.currentUser.uid,action,input,orderId,revision,actionId};
  if(prior&&stableJson(prior)!==stableJson(payload))throw Error('Previous custom order action pending; resume first');
  localStorage.setItem(key,JSON.stringify(payload));
@@ -1911,6 +1920,8 @@
  localStorage.removeItem(key);return db;
  },lock:()=>{if(!ownerWriteReady()||localStorage.getItem(stagedPendingKey)||localStorage.getItem(stagedMutationKey))return false;ownerSaveBusy=true;return true;},unlock:()=>{ownerSaveBusy=false;},onCommitted:(raw,base)=>{if(currentRole!=='Admin'||!auth?.currentUser)return;if(!lastOwnerSnapshot||lastOwnerSnapshot===stableJson(base)||lastOwnerSnapshot===stableJson(raw)){SanMawCustomOrderUI.deliveryPanel(deli,raw,null,()=>switchTab('orders'),businessDate());const e=document.getElementById('adminDeliveryTotal');if(e)e.textContent=String((raw.preorders||[]).filter(x=>!x.isCompleted).length+SanMawCustomOrders.scheduledDeliveries(raw,null,businessDate()).length);}},onRefresh:()=>{}});ownerOrders.render(ownerCustomLedger);SanMawCustomOrderUI.deliveryPanel(deli,ownerCustomLedger,null,()=>switchTab('orders'),businessDate());}
     function renderAll() {
+        ownerReturnUI ||= SanMawReturnUI.create({root:document.getElementById('adminReturnPanel'),viewer:()=>currentRole==='Admin'&&auth?.currentUser&&adminSessionExpiry>Date.now()&&stageFacade?{role:'admin',uid:auth.currentUser.uid,key:auth.currentUser.uid+':'+adminSessionExpiry}:null,facade:()=>stageFacade,today:businessDate,lock:()=>{if(!ownerWriteReady()||localStorage.getItem(stagedPendingKey)||localStorage.getItem(stagedMutationKey))return false;ownerSaveBusy=true;return true;},unlock:()=>{ownerSaveBusy=false;},refresh:async()=>{if(!await refreshStageRecords())throw Error('Refresh required');}});
+        ownerReturnUI.setSources(db||{});
         renderStocks();
         renderSales();
         renderPreorders();
@@ -1991,6 +2002,13 @@
             });
         }
         if(ownerOpeningCash)ownerOpeningCash.setDate(day,cash,{force});
+        if(!ownerCashClosing && typeof SanMawCashClosing!=='undefined')ownerCashClosing=SanMawCashClosing.makeController({
+          root:document.getElementById('adminCashClosingPanel'),store:()=>dbFirestore,loadReport:()=>stageFacade.report,
+          viewer:()=>currentRole==='Admin'&&activeTab==='report'&&auth?.currentUser&&lastOwnerSnapshot&&isCloudSynced&&adminSessionExpiry>Date.now()?{role:'admin',uid:auth.currentUser.uid,key:auth.currentUser.uid+':'+adminSessionExpiry}:null,
+          serverTime:()=>firebase.firestore.FieldValue.serverTimestamp(),todayFn:businessDate
+        });
+        ownerCashClosing?.setDate(day);
+
     }
     let stageReportSequence=0;
     async function renderReportDashboard(forceOpeningCash=false) {
@@ -2026,7 +2044,7 @@
         const reportIds=['cardTotalRevenue','cardTotalCOGS','cardGrossProfit','cardTotalExpenses','cardTotalPurchases','cardNetProfit','expectedCashDisplay','reportCashReceived','reportOutstanding','reportLegacyReceipts','reportOrderAdvanceReceipts','reportOrderAdvanceHeld','reportOrderOutstanding','cashMethodNet','adminCashSalesReceived','adminCashOrderDeposits','adminCashOutflows'];
         for(const id of reportIds){const e=document.getElementById(id);if(e)e.innerText='…'}
         document.getElementById('adminReportReceipts')?.replaceChildren();
-        ownerOpeningCash?.reset();
+        ownerOpeningCash?.reset();ownerCashClosing?.reset();
         let fin;try{if(!stageFacade)throw Error('Sign in to load verified report');fin=(await stageFacade.report(range,businessDate())).financial;}
         catch(e){if(seq===stageReportSequence&&auth?.currentUser?.uid===uid){const w=document.getElementById('reportReceiptWarning');if(w){w.textContent='Report not confirmed: '+String(e.message||e);w.classList.remove('hidden');}}return;}
         if(seq!==stageReportSequence||activeTab!=='report'||auth?.currentUser?.uid!==uid)return;
@@ -2041,10 +2059,10 @@
         if(alert)alert.innerText=(fin.netProfit<0?'Net Loss · ':'')+'Booked sales − COGS − expenses'+(fin.missingCost>0?' · COGS မပြည့်စုံ၊ ယာယီအမြတ်':'');
         const warning=document.getElementById('reportReceiptWarning');if(warning){const notes=[];if(fin.missingCost>0)notes.push('COGS missing in '+fin.missingCost+' sale(s); profit provisional.');if(fin.uncertainPaymentDates)notes.push('Legacy payment dates uncertain; review receipts.');if(fin.receiptIssues)notes.push('Receipt issues require review.');if(fin.deliveryLinkIssues)notes.push('Linked delivery mismatch — review.');if(fin.costMismatch)notes.push('Historical COGS mismatch — review.');if(to&&to>businessDate())notes.push('Future-dated period: includes recorded future events, not yet realized today.');warning.textContent=notes.join(' ');warning.classList.toggle('hidden',!notes.length);}
         SanMawCustomOrderUI.receiptPanel(document.getElementById('adminReportReceipts'),fin,{from:from||'0001-01-01',to:to||businessDate(),today:businessDate()});
-        renderPaymentMethodBreakdown(fin.breakdown,fin.receiptSources);
+        renderPaymentMethodBreakdown(fin.breakdown,fin.receiptSources,fin.refundsByMethod);
     }
 
-    function renderPaymentMethodBreakdown(breakdown,sources={}) {
+    function renderPaymentMethodBreakdown(breakdown,sources={},refunds={}) {
         const grid = document.getElementById('paymentMethodBreakdownGrid');
         if (!grid) return;
         grid.innerHTML = '';
@@ -2055,7 +2073,7 @@
                 <span class="font-bold text-slate-900 block border-b pb-0.5">${method}</span>
                 <div class="flex justify-between text-emerald-700 text-[11px]"><span>အဝင်:</span> <strong class="font-bold">+${Number(inflow).toLocaleString()}</strong></div>
                 <div class="receipt-method-source">Sales: ${Number(sources[method]?.sales||0).toLocaleString()} Ks · Order deposits: ${Number(sources[method]?.advances||0).toLocaleString()} Ks${sources[method]?.legacy?' · Legacy: '+Number(sources[method].legacy).toLocaleString()+' Ks':''}</div>
-                <div class="flex justify-between text-rose-600 text-[11px]"><span>အထွက်:</span> <strong class="font-bold">-${Number(outflow).toLocaleString()}</strong></div>
+                <div class="flex justify-between text-rose-600 text-[11px]"><span>အထွက်:</span> <strong class="font-bold">-${Number(outflow).toLocaleString()}</strong></div><div>Refunds included: ${Number(refunds[method]||0).toLocaleString()} Ks</div>
             `;
             grid.appendChild(div);
         });
@@ -2752,7 +2770,7 @@
         }
 
         filteredSales.forEach((s) => {
-            let realIdx = db.sales.indexOf(s);const futureCustom=!!s.customOrderId&&s.date>businessDate();const displayed=s.customOrderId?customSaleAt(s,businessDate()):s;
+            let realIdx = db.sales.indexOf(s);const futureCustom=!!s.customOrderId&&s.date>businessDate();const displayed=s.customOrderId?customSaleAt(s,businessDate()):s;const returned=stageFacade?.returns.summary(s.customOrderId?'custom':'basket',s.customOrderId||String(s.id))||{};const displayedRemaining=Math.max(0,displayed.remaining-(returned.credited||0)+(returned.refunded||0));
             let items = getNormalizedSaleItems(s);
             // Same historical COGS basis as the financial report, not today's stock price.
             const rowFinance=SanMawCore.financial([s],[],[],[]);
@@ -2782,7 +2800,7 @@
                 <td class="p-3 text-center font-bold text-amber-900 dark:text-amber-300">${voucherEscape(s.qty)}</td>
                 <td class="p-3 text-right">
                     <div class="font-bold text-slate-900 dark:text-slate-100">${Number(totalRev).toLocaleString()} Ks</div>
-                    ${displayed.remaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(displayed.remaining).toLocaleString()} Ks</div>` : `<div class="text-[10px] text-emerald-700 font-semibold">Full Paid</div>`}
+                    ${displayedRemaining > 0 ? `<div class="text-[10px] text-rose-600 font-bold">ကျန်ငွေ: ${Number(displayedRemaining).toLocaleString()} Ks</div>` : `<div class="text-[10px] text-emerald-700 font-semibold">${returned.credited?'Settled':'Full Paid'}</div>`}${returned.credited?'<div class="text-[10px]">Return credit: '+Number(returned.credited).toLocaleString()+' Ks · refunded '+Number(returned.refunded).toLocaleString()+' Ks</div><small>Original sale/profit shown; net in Reports.</small>':''}
                 </td>
                 <td class="p-3 text-right font-bold ${profit<0?'text-rose-600':'text-emerald-600'} admin-only ${currentRole === 'Admin' ? '' : 'hidden'}">
                     ${futureCustom?'—':(profit>=0?'+':'')+Number(profit).toLocaleString()+' Ks'}

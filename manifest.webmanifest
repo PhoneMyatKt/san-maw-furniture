@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "စန်းမော် ပရိဘောဂ POS",
-  "short_name": "San Maw POS",
-  "description": "San Maw Furniture secure point of sale",
+  "name": "AG Business",
+  "short_name": "AG Business",
+  "description": "Internal business workspace · San Maw POS",
   "lang": "my",
   "start_url": "/",
   "scope": "/",

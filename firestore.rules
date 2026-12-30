@@ -100,6 +100,7 @@ service cloud.firestore {
     return stockShape(s)&&a.status=='active'&&a.reserved==0&&s.reserved==0&&s.soldEver==a.soldEver&&s.marker==a.marker&&s.revision==a.revision+1&&s.readVersion==a.get('readVersion',0)+1&&s.lastChangeId!=a.lastChangeId&&
       ((op=='edit'&&s.status=='active'&&hasClaim(s,k)&&photoLinked(s,k))||
        (op=='restock'&&s.status=='active'&&s.onHand>a.onHand&&s.diff(a).affectedKeys().hasOnly(['onHand','revision','lastChangeId','readVersion'])&&hasClaim(s,k))||
+       (op=='return'&&s.status=='active'&&s.diff(a).affectedKeys().hasOnly(['onHand','revision','lastChangeId','readVersion'])&&hasClaim(s,k)&&returnStockLink(s.lastChangeId,k,a,s))||
        (op=='archive'&&a.soldEver==false&&s.status=='archived'&&s.diff(a).affectedKeys().hasOnly(['status','revision','lastChangeId','readVersion'])))&&
       stockEvent(s,k,op,stockSnapshot(a));
   }
@@ -112,7 +113,7 @@ service cloud.firestore {
   function stockAuditValid(a,id){
     let s=getAfter(inventoryPath(a.stockId)).data;
     return key(id)&&a.keys().hasOnly(['stockId','op','before','after','reason','actorUid','createdAt'])&&key(a.stockId)&&
-      a.op in ['create','edit','restock','archive']&&a.reason is string&&a.reason.size()>0&&a.reason.size()<=250&&a.actorUid==request.auth.uid&&a.createdAt==request.time&&
+      a.op in ['create','edit','restock','archive','return']&&a.reason is string&&a.reason.size()>0&&a.reason.size()<=250&&a.actorUid==request.auth.uid&&a.createdAt==request.time&&
       s.lastChangeId==id&&a.after==stockSnapshot(s)&&
       ((a.op=='create'&&!exists(inventoryPath(a.stockId))&&a.before==null)||
        (a.op!='create'&&exists(inventoryPath(a.stockId))&&a.before==stockSnapshot(get(inventoryPath(a.stockId)).data)&&get(inventoryPath(a.stockId)).data.lastChangeId!=id));
@@ -310,12 +311,16 @@ service cloud.firestore {
   match /outflowChanges/{id}{allow read: if manager();allow create: if admin()&&outflowAudit(request.resource.data,id);allow update,delete: if false;}
   function publicCustomPath(k){return /databases/$(db)/documents/publicCustomSales/$(k);}
   function publicCustomReceiptPath(k,r){return /databases/$(db)/documents/publicCustomSales/$(k)/receipts/$(r);}
-  function publicCustom(o){return {'date':o.postedDate,'custName':o.custName,'custPhone':o.custPhone,'custAddress':o.custAddress,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,'total':o.total,'remaining':o.total-o.paid,'paid':o.paid,'advanceCount':o.advanceCount,'paymentCount':o.paymentCount,'fulfillment':o.fulfillment,'dueDate':o.promisedDate};}
+  function publicCustom(o,k){
+    let a=customReturnAfter(k);
+    return a.qty==0?{'date':o.postedDate,'custName':o.custName,'custPhone':o.custPhone,'custAddress':o.custAddress,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,'total':o.total,'remaining':o.total-o.paid,'paid':o.paid,'advanceCount':o.advanceCount,'paymentCount':o.paymentCount,'fulfillment':o.fulfillment,'dueDate':o.promisedDate}:
+      {'date':o.postedDate,'custName':o.custName,'custPhone':o.custPhone,'custAddress':o.custAddress,'itemName':o.itemName,'qty':o.qty,'unitPrice':o.unitPrice,'total':o.total,'remaining':o.total-o.paid-a.credited+a.refunded,'paid':o.paid,'advanceCount':o.advanceCount,'paymentCount':o.paymentCount,'fulfillment':o.fulfillment,'dueDate':o.promisedDate,'returnQty':a.qty,'returnCredits':a.credited,'refunds':a.refunded};
+  }
   function publicCustomReceipt(r){return {'date':r.date,'amount':r.amount,'paymentType':r.paymentType,'sequence':r.sequence};}
-  function verifiedPublicCustom(o,k){return o.stage!='posted'||getAfter(publicCustomPath(k)).data==publicCustom(o);}
+  function verifiedPublicCustom(o,k){return o.stage!='posted'||getAfter(publicCustomPath(k)).data==publicCustom(o,k);}
   function verifiedPublicCustomReceipt(r,id){return getAfter(publicCustomReceiptPath(r.orderId,id)).data==publicCustomReceipt(r);}
   match /publicCustomSales/{k}{
-    allow read: if manager()||staff();allow create,update: if manager()&&getAfter(customHead(k)).data.stage=='posted'&&request.resource.data==publicCustom(getAfter(customHead(k)).data);allow delete: if false;
+    allow read: if manager()||staff();allow create,update: if manager()&&getAfter(customHead(k)).data.stage=='posted'&&request.resource.data==publicCustom(getAfter(customHead(k)).data,k);allow delete: if false;
     match /receipts/{id}{allow read: if manager()||(staff()&&exists(publicCustomPath(k)));allow create: if manager()&&getAfter(customReceipt(id)).data.orderId==k&&request.resource.data==publicCustomReceipt(getAfter(customReceipt(id)).data);allow update,delete: if false;}
   }
   function customHead(k){return /databases/$(db)/documents/customOrderRecords/$(k);}
@@ -352,10 +357,10 @@ service cloud.firestore {
       o.diff(a).affectedKeys().hasOnly(['revision','lastActionId','stage','statusDate','confirmedDate'])&&customActionLink(o,k,e,e.action,{});
   }
   function customPay(o,k,a,e){
-    let r=getAfter(customReceipt(o.lastActionId)).data;
+    let r=getAfter(customReceipt(o.lastActionId)).data;let returned=customReturnBefore(k);
     return a.stage in ['confirmed','production','ready','posted']&&day(e.date)&&e.date>=a.confirmedDate&&(a.lastPaymentDate==''||e.date>=a.lastPaymentDate)&&(a.stage!='posted'||e.date>=a.postedDate)&&
       o.diff(a).affectedKeys().hasOnly(['revision','lastActionId','paid','paymentCount','lastPaymentId','lastPaymentDate'])&&
-      o.paid==a.paid+r.amount&&o.paid<=a.total&&pos(r.amount)&&o.paymentCount==a.paymentCount+1&&o.lastPaymentId==o.lastActionId&&o.lastPaymentDate==e.date&&
+      o.paid==a.paid+r.amount&&o.paid<=a.total-returned.credited+returned.refunded&&e.date>=returned.lastDate&&pos(r.amount)&&o.paymentCount==a.paymentCount+1&&o.lastPaymentId==o.lastActionId&&o.lastPaymentDate==e.date&&
       !exists(customReceipt(o.lastActionId))&&r.orderId==k&&r.date==e.date&&r.sequence==o.paymentCount&&r.actorUid==request.auth.uid&&r.createdAt==request.time&&
       r.paymentType in ['Cash','K Pay','UAB Pay','Banking','Half Cash with Half Banking']&&customActionLink(o,k,e,'pay',{'amount':r.amount,'paymentType':r.paymentType});
   }
@@ -467,6 +472,36 @@ service cloud.firestore {
         request.resource.data.history == resource.data.history.concat([{
           'amount':resource.data.amount, 'at':resource.data.updatedAt, 'role':resource.data.updatedByRole
         }]);
+      allow delete: if false;
+    }
+    // Cash closing is a standalone manager count, not a financial transaction.
+    // Exact ledger digest/report freshness must be verified on every client read;
+    // Firestore Rules cannot aggregate arbitrary date queries.
+    function closingPrior(d) {
+      return {'date':d.date,'openingAmount':d.openingAmount,'openingRevision':d.openingRevision,
+        'cashIn':d.cashIn,'cashOut':d.cashOut,'cashNet':d.cashNet,'expected':d.expected,
+        'actual':d.actual,'difference':d.difference,'digest':d.digest,'reason':d.reason,
+        'revision':d.revision,'updatedAt':d.updatedAt,'actorUid':d.actorUid,'role':d.role};
+    }
+    function closingSigned(v){return v is int&&v>=-1000000000000&&v<=1000000000000;}
+    function cashClosingShape(k){
+      let d=request.resource.data;
+      let o=getAfter(/databases/$(db)/documents/sanmaw_opening_cash/$(k)).data;
+      let fields=['date','openingAmount','openingRevision','cashIn','cashOut','cashNet','expected','actual','difference','digest','reason','revision','updatedAt','actorUid','role','history'];
+      return d.keys().hasAll(fields)&&d.keys().hasOnly(fields)&&openingCashDate(k)&&d.date==k&&o.date==k&&
+        amount(d.openingAmount)&&d.openingAmount==o.amount&&d.openingRevision is int&&d.openingRevision==o.revision&&
+        amount(d.cashIn)&&amount(d.cashOut)&&closingSigned(d.cashNet)&&d.cashNet==d.cashIn-d.cashOut&&
+        closingSigned(d.expected)&&d.expected==d.openingAmount+d.cashNet&&amount(d.actual)&&closingSigned(d.difference)&&d.difference==d.actual-d.expected&&
+        d.digest is string&&d.digest.matches('^[a-f0-9]{64}$')&&d.reason is string&&d.reason.size()<=250&&
+        ((d.difference==0&&d.revision==1)||d.reason.matches('.*[^ \t\r\n].*'))&&
+        d.revision is int&&d.revision>=1&&d.revision<=101&&d.updatedAt==request.time&&d.actorUid==request.auth.uid&&d.role==(admin()?'admin':'gm')&&
+        d.history is list&&d.history.size()==d.revision-1;
+    }
+    match /sanmaw_cash_closings/{k}{
+      allow get,list: if manager();
+      allow create: if manager()&&cashClosingShape(k)&&request.resource.data.revision==1&&request.resource.data.history==[];
+      allow update: if manager()&&cashClosingShape(k)&&request.resource.data.revision==resource.data.revision+1&&
+        request.resource.data.history==resource.data.history.concat([closingPrior(resource.data)]);
       allow delete: if false;
     }
   match /sanmaw_roles/{uid}{allow get: if request.auth!=null&&request.auth.uid==uid;allow list,create,update,delete: if false;}
@@ -614,6 +649,125 @@ service cloud.firestore {
   match /sanmaw_stock_approvals/{k}{allow read: if manager()||(staff()&&resource.data.actorUid==request.auth.uid);allow write: if false;}
   match /sanmaw_manager_receipts/{k}{allow read: if admin()||(roleIs('gm')&&resource.data.actorUid==request.auth.uid);allow write: if false;}
   match /sanmaw_gm_stock_actions/{k}{allow read: if admin()||(roleIs('gm')&&resource.data.actorUid==request.auth.uid);allow write: if false;}
+
+  // ISOLATED RETURN PILOT: fully paid, actually completed ordinary deliveries only.
+  // All writes in a single atomic operation; old receipts and original sale untouched.
+  function pickupPath(d){return /databases/$(db)/documents/pickupHandovers/$(d);}
+  function pickupWitness(w,d){
+    let s=get(draftPath(d)).data;
+    return key(d)&&w.keys().hasOnly(['date','actorUid','createdAt'])&&w.actorUid==request.auth.uid&&w.createdAt==request.time
+      &&s.state=='posted'&&s.saleMeta.fulfillment=='pickup'&&s.received==s.total&&s.remaining==0
+      &&day(w.date)&&w.date>=s.date&&w.date>=s.lastPaymentDate&&timestamp.date(int(w.date[0:4]),int(w.date[5:7]),int(w.date[8:10]))<=request.time+duration.value(390,'m');
+  }
+  match /pickupHandovers/{d}{allow read: if manager();allow create: if manager()&&pickupWitness(request.resource.data,d);allow update,delete: if false;}
+  function actualReturnHandover(d,k,returnDate){
+    return d.saleMeta.fulfillment=='delivery'?
+      get(deliveryPath(k)).data.status=='completed'&&returnDate>=get(deliveryPath(k)).data.completedDate:
+      d.saleMeta.fulfillment=='pickup'&&returnDate>=get(pickupPath(k)).data.date;
+  }
+  function returnPublicPath(d){return /databases/$(db)/documents/publicBasketReturns/$(d);}
+  function returnPublic(a){return {'credited':a.credited,'refunded':a.refunded,'count':a.count,'lastDate':a.lastDate};}
+  match /publicBasketReturns/{d}{
+    allow read: if manager()||staff();
+    allow create,update: if manager()&&request.resource.data==returnPublic(getAfter(returnSalePath(d)).data);
+    allow delete: if false;
+  }
+  function returnPath(k){return /databases/$(db)/documents/basketReturns/$(k);}
+  function returnSalePath(d){return /databases/$(db)/documents/basketReturnSales/$(d);}
+  function returnLinePath(d,g,k){let lineId=g+'_'+k;return /databases/$(db)/documents/basketReturnSales/$(d)/lines/$(lineId);}
+  function returnSaleBefore(d){
+    return exists(returnSalePath(d))?get(returnSalePath(d)).data:{'credited':0,'refunded':0,'cogsReversed':0,'count':0,'lastDate':''};
+  }
+  function returnLineBefore(d,g,k){return exists(returnLinePath(d,g,k))?get(returnLinePath(d,g,k)).data.qty:0;}
+  function returnSaleAfter(e,id){
+    let a=returnSaleBefore(e.saleId);
+    return {'credited':a.credited+e.credit,'refunded':a.refunded+e.refund,'cogsReversed':a.cogsReversed+e.cogsReversed,'count':a.count+1,'lastDate':e.date,'lastReturnId':id};
+  }
+  function returnLineAfter(e,id){return {'qty':returnLineBefore(e.saleId,e.groupId,e.stockId)+e.qty,'lastReturnId':id};}
+  function returnStockLink(id,k,a,b){
+    let e=getAfter(returnPath(id)).data;
+    return !exists(returnPath(id))&&e.stockId==k&&e.condition=='sellable'&&e.unitCogs==a.unitCogs
+      &&e.stockRevision==b.revision&&b.onHand==a.onHand+e.qty&&e.actorUid==request.auth.uid&&e.createdAt==request.time;
+  }
+  function returnRestock(e,id){
+    let audit=getAfter(stockAuditPath(id)).data;
+    return !exists(stockAuditPath(id))&&audit.op=='return'&&audit.stockId==e.stockId&&audit.reason==e.reason
+      &&audit.after.revision==e.stockRevision&&audit.before.unitCogs==e.unitCogs&&audit.after.onHand==audit.before.onHand+e.qty;
+  }
+  function returnMoney(e){
+    let r=e.methods;
+    return r.keys().hasOnly(['Cash','K Pay','UAB Pay','Banking'])&&r.keys().hasAll(['Cash','K Pay','UAB Pay','Banking'])
+      &&amount(r['Cash'])&&amount(r['K Pay'])&&amount(r['UAB Pay'])&&amount(r['Banking'])
+      &&e.refund==r['Cash']+r['K Pay']+r['UAB Pay']+r['Banking']&&e.refund==e.credit&&pos(e.credit)&&amount(e.cogsReversed);
+  }
+  function returnCreate(e,id){
+    let d=get(draftPath(e.saleId)).data;let g=get(groupPath(e.saleId,e.groupId)).data;
+    let l=g.items[e.stockId];let a=returnSaleBefore(e.saleId);
+    let after=getAfter(returnSalePath(e.saleId)).data;let line=getAfter(returnLinePath(e.saleId,e.groupId,e.stockId)).data;
+    return key(id)&&key(e.saleId)&&e.groupId in ['g0','g1','g2','g3','g4','g5']&&key(e.stockId)
+      &&e.keys().hasOnly(['saleId','groupId','stockId','qty','unitPrice','unitCogs','credit','refund','cogsReversed','condition','methods','reason','date','stockRevision','actorUid','createdAt'])
+      &&e.actorUid==request.auth.uid&&e.createdAt==request.time&&day(e.date)
+      &&timestamp.date(int(e.date[0:4]),int(e.date[5:7]),int(e.date[8:10]))<=request.time+duration.value(390,'m')
+      &&d.state=='posted'&&d.received==d.total&&d.remaining==0&&actualReturnHandover(d,e.saleId,e.date)&&e.date>=d.lastPaymentDate&&e.date>=d.date&&e.date>=a.lastDate
+      &&g.state=='settled'&&e.stockId in g.itemIds&&!l.get('manual',false)&&pos(e.qty)&&e.unitPrice==l.unitPrice&&e.unitCogs==l.unitCogs
+      &&e.credit==e.qty*l.unitPrice&&returnMoney(e)&&after==returnSaleAfter(e,id)&&getAfter(returnPublicPath(e.saleId)).data==returnPublic(after)&&after.credited<=d.total&&after.cogsReversed<=d.cogs
+      &&line==returnLineAfter(e,id)&&line.qty<=l.qty
+      &&((e.condition=='damaged'&&e.cogsReversed==0&&e.stockRevision==0)
+         ||(e.condition=='sellable'&&e.cogsReversed==l.unitCogs*e.qty&&returnRestock(e,id)))
+      &&e.reason is string&&e.reason.size()>0&&e.reason.size()<=250;
+  }
+  match /basketReturns/{id}{
+    allow read: if manager();
+    allow create: if manager()&&returnCreate(request.resource.data,id);
+    allow update,delete: if false;
+  }
+  match /basketReturnSales/{d}{
+    allow read: if manager();
+    allow create,update: if manager()&&key(request.resource.data.lastReturnId)&&!exists(returnPath(request.resource.data.lastReturnId))
+      &&getAfter(returnPath(request.resource.data.lastReturnId)).data.saleId==d
+      ;
+    allow delete: if false;
+    match /lines/{lineId}{
+      allow read: if manager();
+      allow create,update: if manager()&&key(request.resource.data.lastReturnId)&&!exists(returnPath(request.resource.data.lastReturnId))
+        &&getAfter(returnPath(request.resource.data.lastReturnId)).data.saleId==d
+        &&lineId==getAfter(returnPath(request.resource.data.lastReturnId)).data.groupId+'_'+getAfter(returnPath(request.resource.data.lastReturnId)).data.stockId
+        ;
+      allow delete: if false;
+    }
+  }
+
+  // Bespoke posted order returns: non-stock inspection hold; never invent inventory.
+  function customReturnPath(id){return /databases/$(db)/documents/customReturns/$(id);}
+  function customReturnSalePath(k){return /databases/$(db)/documents/customReturnSales/$(k);}
+  function zeroCustomReturn(){return {'qty':0,'credited':0,'refunded':0,'count':0,'lastDate':''};}
+  function customReturnBefore(k){return exists(customReturnSalePath(k))?get(customReturnSalePath(k)).data:zeroCustomReturn();}
+  function customReturnAfter(k){return existsAfter(customReturnSalePath(k))?getAfter(customReturnSalePath(k)).data:zeroCustomReturn();}
+  function customReturnMoney(e){
+    let r=e.methods;
+    return r.keys().hasOnly(['Cash','K Pay','UAB Pay','Banking'])&&r.keys().hasAll(['Cash','K Pay','UAB Pay','Banking'])
+      &&amount(r['Cash'])&&amount(r['K Pay'])&&amount(r['UAB Pay'])&&amount(r['Banking'])
+      &&e.refund==r['Cash']+r['K Pay']+r['UAB Pay']+r['Banking']&&amount(e.refund)&&pos(e.credit);
+  }
+  function customReturnCreate(e,id){
+    let o=get(customHead(e.orderId)).data;let a=customReturnBefore(e.orderId);let b=customReturnAfter(e.orderId);
+    let remaining=o.total-o.paid-a.credited+a.refunded;
+    return key(id)&&key(e.orderId)&&e.keys().hasOnly(['orderId','qty','unitPrice','unitCogs','credit','refund','cogsReversed','condition','methods','reason','date','actorUid','createdAt','paymentCount','paidBefore','returnSequence','remainingBefore'])
+      &&e.actorUid==request.auth.uid&&e.createdAt==request.time&&day(e.date)&&timestamp.date(int(e.date[0:4]),int(e.date[5:7]),int(e.date[8:10]))<=request.time+duration.value(390,'m')
+      &&o.stage=='posted'&&getAfter(customHead(e.orderId)).data==o&&e.date>=o.postedDate&&e.date>=o.lastPaymentDate&&e.date>=a.lastDate&&remaining>=0
+      &&e.paymentCount==o.paymentCount&&e.paidBefore==o.paid&&e.returnSequence==a.count+1&&e.remainingBefore==remaining
+      &&pos(e.qty)&&a.qty+e.qty<=o.qty&&e.unitPrice==o.unitPrice&&e.unitCogs==o.unitCost&&e.credit==e.qty*o.unitPrice
+      &&customReturnMoney(e)&&e.refund==(e.credit>remaining?e.credit-remaining:0)&&e.condition=='inspectionHold'&&e.cogsReversed==0
+      &&b=={'qty':a.qty+e.qty,'credited':a.credited+e.credit,'refunded':a.refunded+e.refund,'count':a.count+1,'lastDate':e.date,'lastReturnId':id}
+      &&b.credited<=o.total&&b.refunded<=o.paid&&verifiedPublicCustom(o,e.orderId)&&e.reason is string&&e.reason.size()>0&&e.reason.size()<=250;
+  }
+  match /customReturns/{id}{allow read: if manager();allow create: if manager()&&customReturnCreate(request.resource.data,id);allow update,delete: if false;}
+  match /customReturnSales/{k}{
+    allow read: if manager();
+    allow create,update: if manager()&&key(request.resource.data.lastReturnId)&&!exists(customReturnPath(request.resource.data.lastReturnId))
+      &&getAfter(customReturnPath(request.resource.data.lastReturnId)).data.orderId==k;
+    allow delete: if false;
+  }
   match /{doc=**}{allow read,write: if false;}
  }
 }

@@ -403,3 +403,19 @@ html.dark .opening-cash-panel .opening-cash-expected{background:#234e3c;border-l
 body.pos-ops-shell #workspaceSidebar .pos-update-history{margin:12px 5px 4px}
 @media(max-width:600px){body.pos-admin-shell #section-report>div:has(#cardTotalRevenue){grid-template-columns:repeat(2,minmax(0,1fr))}body.pos-admin-shell main>section,body.pos-ops-shell .workspace-main>section{border-radius:10px}body.pos-admin-shell #section-report>div:has(#cardTotalRevenue)>div{padding:11px!important}body.pos-admin-shell main input,body.pos-admin-shell main select,body.pos-admin-shell [id$="Modal"] input:not([type="checkbox"]):not([type="radio"]),body.pos-admin-shell [id$="Modal"] select,body.pos-admin-shell [id$="Modal"] textarea,body.pos-ops-shell input,body.pos-ops-shell select,.co-field-grid textarea{font-size:16px!important}body.pos-admin-shell [id$="Modal"]:not(.hidden).flex>div{max-height:calc(100dvh - 24px)}}
 }
+
+/* Staged daily cash closing. Keep manager-only panel hidden until a valid date and session. */
+#adminCashClosingPanel[hidden],#gmCashClosingPanel[hidden]{display:none!important}
+#adminCashClosingPanel label,#gmCashClosingPanel label{display:grid;gap:.35rem}
+[data-close-actual],[data-close-reason]{width:100%;box-sizing:border-box;min-height:44px;padding:.65rem;border:1px solid #c9d0c8;border-radius:9px;background:#fff;color:#20312c;font-size:16px}
+[data-close-summary]{padding:.55rem;background:#e8efe8;border-radius:8px;font-size:.88rem;font-weight:650;color:#253b36}
+.cash-actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.cash-actions button{flex:1 1 130px;min-height:44px;border:1px solid #bbc9c1;background:#254d40;color:#fff;border-radius:9px;font-weight:650;padding:.6rem}
+.cash-actions button[data-close-refresh]{background:#f1f4ee;color:#254d40}
+.cash-actions button:disabled,[data-close-actual]:disabled,[data-close-reason]:disabled{opacity:.6;cursor:not-allowed}
+[data-close-status],[data-close-date]{font-size:.8rem;overflow-wrap:anywhere}
+.dark [data-close-summary]{background:#28483c;color:#e8eee8}
+
+/* Returns & refunds — isolated staging */
+.return-panel{margin:14px 0;padding:16px;border:1px solid #cbd5cf;border-radius:14px;background:var(--card,#fff);color:var(--text,#23372d)}
+.return-panel[hidden]{display:none!important}.return-panel h3{font-weight:750;margin:0 0 8px}.return-panel summary{cursor:pointer;font-weight:650;padding:9px 0}.return-panel p{margin:8px 0;line-height:1.5;overflow-wrap:anywhere}.return-panel label{display:flex;flex-direction:column;gap:5px;margin:11px 0;font-size:13px;font-weight:600}.return-panel input,.return-panel select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #9eafa5;border-radius:8px;color:inherit;background:var(--card,#fff)}.return-panel input[type=checkbox]{width:22px;height:22px;accent-color:#285c48}.return-panel button{min-height:40px;margin:5px 0;padding:9px 14px;border-radius:8px}.return-panel .return-calculation{background:#e7eee9;color:#173e2e;border-radius:8px;padding:12px;font-weight:650}.return-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.return-subpanel{border:1px solid #cbd5cf;padding:12px;border-radius:10px}.dark .return-panel{background:#1b2922;color:#e5ebe7}.dark .return-panel input,.dark .return-panel select{background:#24362b;color:#e5ebe7}@media(max-width:480px){.return-panel{padding:12px}.return-methods{grid-template-columns:1fr}.return-panel button{width:100%}}
