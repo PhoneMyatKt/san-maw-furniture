@@ -265,7 +265,7 @@ async function refresh(){
   }
   $('dateSummary').textContent=(from===to?from+' · MMT':from+' – '+to+' · MMT')+(to>today()?' · Future-dated records included':'');
   $('role').textContent=role==='gm'?'GM Mode':ownerStaffMode?'Staff Mode (Admin account)':'Staff Mode';render();$('app').hidden=false;$('app').dataset.mode=isManager()?'gm':'staff';$('menuJump').hidden=false;$('headerMode').textContent=$('role').textContent;$('publishView').hidden=true;$('staffNav').hidden=false;$('gmOverview').hidden=!isManager();pane(staffPane);
-  status(isManager()?'Staging POS records checked.':'Staff view as of '+(data.publishedAt?.toDate?.().toLocaleString()||'last manager sync')+'. Pending submissions are not yet part of the confirmed ledger.');
+  status(isManager()?'Live POS records checked.':'Staff view as of '+(data.publishedAt?.toDate?.().toLocaleString()||'last manager sync')+'. Pending submissions are not yet part of the confirmed ledger.');
   if(isManager()&&$('range').elements.from.value===from&&$('range').elements.to.value===to){
     const cash=Number(data.finance?.breakdown?.Cash?.inflow||0)-Number(data.finance?.breakdown?.Cash?.outflow||0);
     // Do not let a failed opening-cash read hide the rest of the POS.
