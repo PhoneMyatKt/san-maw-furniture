@@ -19,3 +19,22 @@
 @media print{.ag-entry{display:none!important}}
 /* Suppress the obsolete decorative splash; its existing startup/auth lifecycle remains intact. */
 #splashScreen{visibility:hidden!important;pointer-events:none!important}
+
+/* AG Business sign-in: animate presentation only, not auth or interaction. */
+.ag-login-mark{width:66px;height:66px;display:grid;place-items:center;border-radius:18px;background:linear-gradient(145deg,#315447,#193831);border:1px solid #bda477;box-shadow:0 8px 23px #19383126;margin:0 auto 15px}
+.ag-login-mark svg{width:44px;height:44px}
+#googleLoginModal:not(.hidden)>div,#login:not([hidden]){animation:ag-login-reveal .55s cubic-bezier(.16,1,.3,1) both}
+#googleLoginModal:not(.hidden) .ag-login-mark,#login:not([hidden]) .ag-login-mark{animation:ag-login-mark-in .6s .06s cubic-bezier(.16,1,.3,1) both}
+#login:not([hidden]) .login-eyebrow,#login:not([hidden]) h2,#login:not([hidden]) .login-copy{text-align:center}
+#googleLoginModal .ag-login-label{letter-spacing:.17em}
+.ag-welcome-header{display:none}
+body.pos-ops-shell:has(#app[hidden]) .ag-shop-header{display:none}
+body.pos-ops-shell:has(#app[hidden]) .ag-welcome-header{display:inline}
+@keyframes ag-login-reveal{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes ag-login-mark-in{from{opacity:0;transform:translateY(6px) scale(.9)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#googleLoginModal:not(.hidden)>div,#login:not([hidden]),#googleLoginModal:not(.hidden) .ag-login-mark,#login:not([hidden]) .ag-login-mark{animation:none!important}}
+
+/* Let the initial card reveal overlap the splash fade; never delay subsequent sign-in. */
+body[data-ag-intro="true"] #googleLoginModal:not(.hidden)>div,body[data-ag-intro="true"] #login:not([hidden]){animation-delay:.95s}
+body[data-ag-intro="true"] #googleLoginModal:not(.hidden) .ag-login-mark,body[data-ag-intro="true"] #login:not([hidden]) .ag-login-mark{animation-delay:1.01s}
+@media(prefers-reduced-motion:reduce){body[data-ag-intro="true"] #googleLoginModal:not(.hidden)>div,body[data-ag-intro="true"] #login:not([hidden]),body[data-ag-intro="true"] #googleLoginModal:not(.hidden) .ag-login-mark,body[data-ag-intro="true"] #login:not([hidden]) .ag-login-mark{animation:none!important}}
